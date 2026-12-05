@@ -38,24 +38,35 @@ class ChartViewModel(
     val chartModelProducer: CartesianChartModelProducer = CartesianChartModelProducer()
 
     private var collectionJob: Job? = null
+
+    /**
+     * Invalidation token for in-flight collectors. `@Volatile` so a callback already running on
+     * [collectionDispatcher] observes a `generation` bump from a serialized state transition.
+     */
+    @Volatile
     private var generation: Long = 0L
 
     init {
         startCollection()
     }
 
+    @Synchronized
     fun onTimeframeSelected(timeframe: Timeframe) {
         if (timeframe == _uiState.value.selectedTimeframe) return
         generation++
-        _uiState.value = ChartUiState(
-            selectedTimeframe = timeframe,
-            loading = false,
-            refreshing = true,
-            connectionState = ConnectionState.LOADING,
-        )
+        _uiState.update { current ->
+            if (timeframe == current.selectedTimeframe) current
+            else ChartUiState(
+                selectedTimeframe = timeframe,
+                loading = false,
+                refreshing = true,
+                connectionState = ConnectionState.LOADING,
+            )
+        }
         startCollection()
     }
 
+    @Synchronized
     fun retry() {
         generation++
         _uiState.update { state ->
@@ -69,6 +80,7 @@ class ChartViewModel(
         startCollection()
     }
 
+    @Synchronized
     fun onPause() {
         generation++
         collectionJob?.cancel()
@@ -88,7 +100,9 @@ class ChartViewModel(
         retry()
     }
 
+    @Synchronized
     override fun onCleared() {
+        generation++
         collectionJob?.cancel()
         collectionJob = null
         closeModelProducer()
@@ -114,19 +128,34 @@ class ChartViewModel(
         }
     }
 
-    private fun applyEvent(event: CandleStreamEvent, token: Long, timeframe: Timeframe) {
+    /**
+     * Single serialized state-transition path. The fast check below is not authoritative: every
+     * branch re-checks the token and the timeframe inside the atomic [MutableStateFlow.update],
+     * so a callback that was already running when a newer selection/pause invalidated it cannot
+     * overwrite the newer state. `internal` only so the concurrency test can drive stale events.
+     */
+    @Synchronized
+    internal fun applyEvent(event: CandleStreamEvent, token: Long, timeframe: Timeframe) {
         if (token != generation || timeframe != _uiState.value.selectedTimeframe) return
         when (event) {
             is CandleStreamEvent.Candles -> {
-                val next = event.candles.forSelection(timeframe)
                 _uiState.update { state ->
-                    state.copy(
-                        candles = next,
-                        loading = false,
-                        refreshing = false,
-                        error = null,
-                        lastUpdateAt = if (next.isEmpty()) state.lastUpdateAt else System.currentTimeMillis(),
-                    )
+                    if (token != generation || state.selectedTimeframe != timeframe) {
+                        state
+                    } else {
+                        val next = event.candles.forSelection(state.selectedTimeframe)
+                        state.copy(
+                            candles = next,
+                            loading = false,
+                            refreshing = false,
+                            error = null,
+                            lastUpdateAt = if (next.isEmpty()) {
+                                state.lastUpdateAt
+                            } else {
+                                System.currentTimeMillis()
+                            },
+                        )
+                    }
                 }
             }
 
@@ -134,45 +163,60 @@ class ChartViewModel(
                 val candle = event.candle
                 if (candle.symbol != BtcUsdt.EXCHANGE_SYMBOL || candle.interval != timeframe) return
                 _uiState.update { state ->
-                    val merged = CandleMerger.merge(state.candles, listOf(candle))
-                    if (merged == state.candles) state
-                    else state.copy(candles = merged, lastUpdateAt = System.currentTimeMillis())
+                    if (token != generation || state.selectedTimeframe != timeframe ||
+                        candle.symbol != BtcUsdt.EXCHANGE_SYMBOL ||
+                        candle.interval != state.selectedTimeframe
+                    ) {
+                        state
+                    } else {
+                        val merged = CandleMerger.merge(state.candles, listOf(candle))
+                        if (merged == state.candles) state
+                        else state.copy(candles = merged, lastUpdateAt = System.currentTimeMillis())
+                    }
                 }
             }
 
             is CandleStreamEvent.Connection -> {
                 _uiState.update { state ->
-                    when {
-                        event.state != ConnectionState.CONNECTED ->
-                            state.copy(connectionState = event.state)
+                    if (token != generation || state.selectedTimeframe != timeframe) {
+                        state
+                    } else {
+                        when {
+                            event.state != ConnectionState.CONNECTED ->
+                                state.copy(connectionState = event.state)
 
-                        state.candles.isEmpty() ->
-                            state.copy(loading = false, refreshing = false)
+                            state.candles.isEmpty() ->
+                                state.copy(loading = false, refreshing = false)
 
-                        else ->
-                            state.copy(
-                                connectionState = ConnectionState.CONNECTED,
-                                loading = false,
-                                refreshing = false,
-                                error = null,
-                            )
+                            else ->
+                                state.copy(
+                                    connectionState = ConnectionState.CONNECTED,
+                                    loading = false,
+                                    refreshing = false,
+                                    error = null,
+                                )
+                        }
                     }
                 }
             }
 
             is CandleStreamEvent.Error -> {
                 _uiState.update { state ->
-                    val connection = when {
-                        !event.retryable -> ConnectionState.ERROR
-                        state.candles.isEmpty() -> ConnectionState.OFFLINE
-                        else -> ConnectionState.RECONNECTING
+                    if (token != generation || state.selectedTimeframe != timeframe) {
+                        state
+                    } else {
+                        val connection = when {
+                            !event.retryable -> ConnectionState.ERROR
+                            state.candles.isEmpty() -> ConnectionState.OFFLINE
+                            else -> ConnectionState.RECONNECTING
+                        }
+                        state.copy(
+                            error = event.message,
+                            connectionState = connection,
+                            loading = false,
+                            refreshing = false,
+                        )
                     }
-                    state.copy(
-                        error = event.message,
-                        connectionState = connection,
-                        loading = false,
-                        refreshing = false,
-                    )
                 }
             }
         }

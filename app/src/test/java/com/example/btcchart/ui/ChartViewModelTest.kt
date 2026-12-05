@@ -7,6 +7,8 @@ import com.example.btcchart.domain.BtcUsdt
 import com.example.btcchart.domain.Candle
 import com.example.btcchart.domain.Timeframe
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -282,6 +284,57 @@ class ChartViewModelTest {
             vm.uiState.value.candles,
         )
         assertEquals(Timeframe.D1, vm.uiState.value.selectedTimeframe)
+    }
+
+    @Test
+    fun staleEventsCannotOverwriteNewerTimeframeOrClearedStateUnderConcurrency() = runBlocking {
+        val vm = viewModel()
+        repository.emit(CandleStreamEvent.Candles(listOf(candle(interval = Timeframe.M1))))
+        vm.onTimeframeSelected(Timeframe.H4)
+        val cleared = vm.uiState.value
+        assertEquals(Timeframe.H4, cleared.selectedTimeframe)
+        assertTrue(cleared.candles.isEmpty())
+
+        // Real concurrent callbacks from an already-started collector: token 0 / M1 is stale
+        // after the H4 switch cleared the state. Every event type must be a no-op.
+        val stale = candle(interval = Timeframe.M1, close = 999.0)
+        val staleCallbacks = (1..32).map {
+            async(Dispatchers.Default) {
+                vm.applyEvent(
+                    CandleStreamEvent.Candles(listOf(stale)),
+                    token = 0L,
+                    timeframe = Timeframe.M1,
+                )
+                vm.applyEvent(
+                    CandleStreamEvent.CandleUpdate(stale),
+                    token = 0L,
+                    timeframe = Timeframe.M1,
+                )
+                vm.applyEvent(
+                    CandleStreamEvent.Connection(ConnectionState.CONNECTED),
+                    token = 0L,
+                    timeframe = Timeframe.M1,
+                )
+                vm.applyEvent(
+                    CandleStreamEvent.Error("stale", retryable = true),
+                    token = 0L,
+                    timeframe = Timeframe.M1,
+                )
+            }
+        }
+
+        // Also race a stale callback against a newer state transition.
+        val newerSelection = async(Dispatchers.Default) { vm.onTimeframeSelected(Timeframe.D1) }
+        staleCallbacks.forEach { it.await() }
+        newerSelection.await()
+
+        val state = vm.uiState.value
+        assertEquals(Timeframe.D1, state.selectedTimeframe)
+        assertTrue(state.candles.isEmpty())
+        assertNull(state.error)
+        assertNull(state.lastUpdateAt)
+        assertEquals(ConnectionState.LOADING, state.connectionState)
+        assertEquals(cleared.copy(selectedTimeframe = Timeframe.D1), state)
     }
 
     @Test
