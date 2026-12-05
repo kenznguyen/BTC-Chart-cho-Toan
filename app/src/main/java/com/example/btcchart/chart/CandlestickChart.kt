@@ -9,6 +9,8 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import com.example.btcchart.R
 import com.example.btcchart.domain.Candle
 import com.patrykandpatrick.vico.compose.cartesian.CartesianChartHost
 import com.patrykandpatrick.vico.compose.cartesian.data.CartesianChartModelProducer
@@ -58,7 +60,7 @@ fun CandlestickChart(
 
     if (!hasCandles(isEmpty, candles)) {
         Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text(if (isLoading) "Loading…" else "No data")
+            Text(stringResource(if (isLoading) R.string.chart_loading else R.string.chart_no_data))
         }
     } else {
         CartesianChartHost(
@@ -67,7 +69,7 @@ fun CandlestickChart(
             modifier = modifier,
             scrollState = scrollState,
             zoomState = zoomState,
-            placeholder = { Text("No data") },
+            placeholder = { Text(stringResource(R.string.chart_no_data)) },
         )
     }
 }

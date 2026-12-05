@@ -1,3 +1,27 @@
 <resources>
     <string name="app_name">BTC Chart</string>
+
+    <string name="chart_symbol_display">BTCUSDT.P</string>
+    <string name="chart_symbol_exchange">BTCUSDT</string>
+
+    <string name="timeframe_m1">1m</string>
+    <string name="timeframe_m5">5m</string>
+    <string name="timeframe_m15">15m</string>
+    <string name="timeframe_h1">1h</string>
+    <string name="timeframe_h4">4h</string>
+    <string name="timeframe_d1">1D</string>
+
+    <string name="chart_status_loading">Loading</string>
+    <string name="chart_status_connected">Connected</string>
+    <string name="chart_status_reconnecting">Reconnecting</string>
+    <string name="chart_status_offline">Offline</string>
+    <string name="chart_status_error">Error</string>
+    <string name="chart_status_empty">No data</string>
+    <string name="chart_stale">Stale data</string>
+    <string name="chart_retry">Retry</string>
+    <string name="chart_last_update">Updated %1$s</string>
+    <string name="chart_last_close">Close %1$s</string>
+
+    <string name="chart_loading">Loading…</string>
+    <string name="chart_no_data">No data</string>
 </resources>
