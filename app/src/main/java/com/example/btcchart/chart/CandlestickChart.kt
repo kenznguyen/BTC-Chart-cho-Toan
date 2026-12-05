@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -47,13 +48,17 @@ fun CandlestickChart(
     // first composition's value. A single collector means each updateCandles call completes
     // before the next is submitted, so ordering does not depend on Vico's internal mutex.
     val currentCandles = rememberUpdatedState(candles)
+    val rangeProvider = remember { StableCandleRangeProvider() }
     LaunchedEffect(chartModelProducer) {
         snapshotFlow { currentCandles.value }.collect { snapshot ->
+            if (snapshot.isEmpty()) rangeProvider.reset()
             chartModelProducer.updateCandles(snapshot)
         }
     }
 
-    val layer = rememberCandlestickCartesianLayer()
+    // Vico's default range provider forces zero into the y-range; `Intrinsic` tracks every
+    // live tick and makes the chart jump. A stable padded range avoids both problems.
+    val layer = rememberCandlestickCartesianLayer(rangeProvider = rangeProvider)
     val chart = rememberCartesianChart(layer, getXStep = { _, _, _ -> 1.0 })
     val scrollState = rememberVicoScrollState()
     val zoomState = rememberVicoZoomState()
@@ -69,6 +74,8 @@ fun CandlestickChart(
             modifier = modifier,
             scrollState = scrollState,
             zoomState = zoomState,
+            animationSpec = null,
+            initialAnimationSpec = null,
             placeholder = { Text(stringResource(R.string.chart_no_data)) },
         )
     }

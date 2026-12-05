@@ -37,7 +37,13 @@ fun TimeframeSelector(
             FilterChip(
                 selected = timeframe == selected,
                 onClick = { onSelect(timeframe) },
-                label = { Text(stringResource(timeframe.displayLabelRes())) },
+                label = {
+                    Text(
+                        text = stringResource(timeframe.displayLabelRes()),
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                },
                 modifier = Modifier.weight(1f),
             )
         }
