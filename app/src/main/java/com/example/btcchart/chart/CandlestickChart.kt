@@ -76,6 +76,7 @@ fun CandlestickChart(
         layer,
         endAxis = endAxis,
         bottomAxis = bottomAxis,
+        decorations = listOf(rememberLastPriceLine()),
         getXStep = { _, _, _ -> 1.0 },
     )
     val scrollState = rememberVicoScrollState()

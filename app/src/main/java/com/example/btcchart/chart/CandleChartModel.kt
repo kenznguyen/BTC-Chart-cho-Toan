@@ -13,6 +13,7 @@ object CandleChartModel {
     data class TimeAxisExtras(val openTimes: List<Long>, val interval: com.example.btcchart.domain.Timeframe)
 
     val TimeAxisKey = ExtraStore.Key<TimeAxisExtras>()
+    val LastPriceKey = ExtraStore.Key<Double>()
 
     /**
      * OHLC arrays for one candlestick layer. Volume stays in the domain model; Vico's
@@ -64,6 +65,7 @@ suspend fun CartesianChartModelProducer.updateCandles(candles: List<Candle>) {
                 openTimes = ordered.map { it.openTime },
                 interval = ordered.first().interval,
             )
+            store[CandleChartModel.LastPriceKey] = ordered.last().close
         }
         candlestickModel(
             x = series.x,
