@@ -1,9 +1,11 @@
 package com.example.btcchart.ui
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -88,42 +90,59 @@ fun ChartScreen(
 
     Column(
         modifier = modifier.fillMaxSize().padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text(
-            text = stringResource(R.string.chart_symbol_display),
-            style = MaterialTheme.typography.titleLarge,
-        )
-        Text(
-            text = stringResource(R.string.chart_symbol_exchange),
-            style = MaterialTheme.typography.bodyMedium,
-        )
-        Text(
-            text = stringResource(state.selectedTimeframe.displayLabelRes()),
-            style = MaterialTheme.typography.bodyMedium,
-        )
-        Text(
-            text = closeText,
-            style = MaterialTheme.typography.bodyMedium,
-        )
+        Card(modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.padding(16.dp)) {
+                Text(
+                    text = stringResource(R.string.chart_symbol_display),
+                    style = MaterialTheme.typography.titleLarge,
+                )
+                Text(
+                    text = stringResource(R.string.chart_symbol_exchange),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Text(
+                    text = closeText,
+                    style = MaterialTheme.typography.headlineSmall,
+                )
+                Text(
+                    text = stringResource(R.string.chart_volume, stringResource(R.string.chart_no_data)),
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+        }
 
-        TimeframeSelector(
-            selected = state.selectedTimeframe,
-            onSelect = viewModel::onTimeframeSelected,
-        )
+        Card(modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.padding(horizontal = 8.dp, vertical = 12.dp)) {
+                Text(
+                    text = stringResource(state.selectedTimeframe.displayLabelRes()),
+                    style = MaterialTheme.typography.labelLarge,
+                )
+                TimeframeSelector(
+                    selected = state.selectedTimeframe,
+                    onSelect = viewModel::onTimeframeSelected,
+                )
+            }
+        }
 
-        CandlestickChart(
-            chartModelProducer = viewModel.chartModelProducer,
-            modifier = Modifier.fillMaxWidth().weight(1f),
-            isLoading = state.loading,
-            isEmpty = state.candles.isEmpty(),
-            candles = state.candles,
-        )
+        Card(modifier = Modifier.fillMaxWidth().weight(1f)) {
+            CandlestickChart(
+                chartModelProducer = viewModel.chartModelProducer,
+                modifier = Modifier.fillMaxWidth(),
+                isLoading = state.loading,
+                isEmpty = state.candles.isEmpty(),
+                candles = state.candles,
+            )
+        }
 
-        ChartStatusBar(
-            connectionState = statusConnectionState,
-            hasCandles = state.candles.isNotEmpty(),
-            lastUpdateAt = state.lastUpdateAt,
-            onRetry = viewModel::retry,
-        )
+        Card(modifier = Modifier.fillMaxWidth()) {
+            ChartStatusBar(
+                connectionState = statusConnectionState,
+                hasCandles = state.candles.isNotEmpty(),
+                lastUpdateAt = state.lastUpdateAt,
+                onRetry = viewModel::retry,
+            )
+        }
     }
 }
