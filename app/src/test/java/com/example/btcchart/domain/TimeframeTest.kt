@@ -1,0 +1,14 @@
+package com.example.btcchart.domain
+
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class TimeframeTest {
+    @Test
+    fun timeframesMapToBinanceIntervals() {
+        assertEquals(
+            listOf("1m", "5m", "15m", "1h", "4h", "1d"),
+            Timeframe.entries.map { it.exchangeInterval },
+        )
+    }
+}
