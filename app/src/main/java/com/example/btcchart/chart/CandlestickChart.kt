@@ -14,7 +14,10 @@ import androidx.compose.ui.res.stringResource
 import com.example.btcchart.R
 import com.example.btcchart.domain.Candle
 import com.patrykandpatrick.vico.compose.cartesian.CartesianChartHost
+import com.patrykandpatrick.vico.compose.cartesian.axis.HorizontalAxis
+import com.patrykandpatrick.vico.compose.cartesian.axis.VerticalAxis
 import com.patrykandpatrick.vico.compose.cartesian.data.CartesianChartModelProducer
+import com.patrykandpatrick.vico.compose.cartesian.data.CartesianValueFormatter
 import com.patrykandpatrick.vico.compose.cartesian.layer.rememberCandlestickCartesianLayer
 import com.patrykandpatrick.vico.compose.cartesian.rememberCartesianChart
 import com.patrykandpatrick.vico.compose.cartesian.rememberVicoScrollState
@@ -59,7 +62,22 @@ fun CandlestickChart(
     // Vico's default range provider forces zero into the y-range; `Intrinsic` tracks every
     // live tick and makes the chart jump. A stable padded range avoids both problems.
     val layer = rememberCandlestickCartesianLayer(rangeProvider = rangeProvider)
-    val chart = rememberCartesianChart(layer, getXStep = { _, _, _ -> 1.0 })
+    val endAxis = VerticalAxis.rememberEnd(
+        valueFormatter = CartesianValueFormatter { _, value, _ -> formatAxisPrice(value) },
+    )
+    val bottomAxis = HorizontalAxis.rememberBottom(
+        valueFormatter = CartesianValueFormatter { context, value, _ ->
+            val extras = context.model.extraStore.getOrNull(CandleChartModel.TimeAxisKey)
+            val openTime = extras?.openTimes?.getOrNull(value.toInt())
+            if (extras != null && openTime != null) formatAxisTime(openTime, extras.interval) else ""
+        },
+    )
+    val chart = rememberCartesianChart(
+        layer,
+        endAxis = endAxis,
+        bottomAxis = bottomAxis,
+        getXStep = { _, _, _ -> 1.0 },
+    )
     val scrollState = rememberVicoScrollState()
     val zoomState = rememberVicoZoomState()
 
