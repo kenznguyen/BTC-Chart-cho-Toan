@@ -38,12 +38,15 @@ object CandleChartModel {
 }
 
 /**
- * Submits one snapshot to the producer. [runTransaction] is suspending and serializes updates;
- * Vico generates the model off the main thread, so the series is computed here, before the
- * transaction, and only immutable lists are read inside it. The producer is owned by the
- * ViewModel and is never replaced.
+ * Submits one non-empty snapshot to the producer, or does nothing for an empty snapshot.
+ * [runTransaction] is suspending and serializes updates; Vico generates the model off the main
+ * thread, so the series is computed here, before the transaction, and only immutable lists are
+ * read inside it. The producer is owned by the ViewModel and is never replaced.
  */
 suspend fun CartesianChartModelProducer.updateCandles(candles: List<Candle>) {
+    // Vico rejects an empty candlestick Series. An empty snapshot means "no data yet / cleared";
+    // it must leave the producer untouched instead of submitting an invalid model.
+    if (candles.isEmpty()) return
     val series = CandleChartModel.toVicoCandles(candles)
     runTransaction {
         candlestickModel(

@@ -5,6 +5,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import com.example.btcchart.domain.Candle
@@ -14,25 +16,39 @@ import com.patrykandpatrick.vico.compose.cartesian.layer.rememberCandlestickCart
 import com.patrykandpatrick.vico.compose.cartesian.rememberCartesianChart
 import com.patrykandpatrick.vico.compose.cartesian.rememberVicoScrollState
 import com.patrykandpatrick.vico.compose.cartesian.rememberVicoZoomState
+import kotlinx.coroutines.flow.collect
 
 /**
- * Thin, stateless Vico wrapper. The producer is owned by the ViewModel; this composable only
- * submits the current candle snapshot and renders the host with Vico's own pan/zoom states.
- * No networking, no custom renderer, no fake candles.
- *
- * `candles` is optional so the chart can be composed with the producer alone; the screen is
- * expected to pass the current snapshot so each state change is submitted in a `LaunchedEffect`.
+ * Reconciles the explicit empty flag with the actual snapshot: only a non-empty, non-marked-empty
+ * state has something to draw. No candles are fabricated when either signal says there is no data.
+ */
+internal fun hasCandles(isEmpty: Boolean, candles: List<Candle>): Boolean =
+    !isEmpty && candles.isNotEmpty()
+
+/**
+ * Thin Vico wrapper: submits snapshots from `candles` to the ViewModel-owned producer and renders
+ * the host with Vico's own pan/zoom states. The first four parameters match the plan exactly;
+ * `candles` is a trailing optional seam required by the preflight ruling that this composable
+ * submits updates in `LaunchedEffect`, so existing four-argument calls still compile. No
+ * networking, no custom renderer, no app-owned ordering token, no fake candles.
  */
 @Composable
 fun CandlestickChart(
     chartModelProducer: CartesianChartModelProducer,
-    candles: List<Candle> = emptyList(),
     modifier: Modifier = Modifier,
     isLoading: Boolean = false,
     isEmpty: Boolean = false,
+    candles: List<Candle> = emptyList(),
 ) {
-    LaunchedEffect(chartModelProducer, candles) {
-        chartModelProducer.updateCandles(candles)
+    // LaunchedEffect remembers its block keyed by the producer alone, so read the current
+    // snapshot through rememberUpdatedState; a raw `snapshotFlow { candles }` would keep the
+    // first composition's value. A single collector means each updateCandles call completes
+    // before the next is submitted, so ordering does not depend on Vico's internal mutex.
+    val currentCandles = rememberUpdatedState(candles)
+    LaunchedEffect(chartModelProducer) {
+        snapshotFlow { currentCandles.value }.collect { snapshot ->
+            chartModelProducer.updateCandles(snapshot)
+        }
     }
 
     val layer = rememberCandlestickCartesianLayer()
@@ -40,7 +56,7 @@ fun CandlestickChart(
     val scrollState = rememberVicoScrollState()
     val zoomState = rememberVicoZoomState()
 
-    if (isEmpty || candles.isEmpty()) {
+    if (!hasCandles(isEmpty, candles)) {
         Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Text(if (isLoading) "Loading…" else "No data")
         }

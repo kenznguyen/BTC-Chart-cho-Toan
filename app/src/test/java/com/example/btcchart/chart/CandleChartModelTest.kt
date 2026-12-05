@@ -185,6 +185,34 @@ class CandleChartModelTest {
     }
 
     @Test
+    fun hasCandlesRequiresSnapshotPresentAndNotMarkedEmpty() {
+        val candles = listOf(candle(openTime = 1L))
+
+        assertTrue(hasCandles(isEmpty = false, candles = candles))
+        assertFalse(hasCandles(isEmpty = true, candles = candles))
+        assertFalse(hasCandles(isEmpty = false, candles = emptyList()))
+        assertFalse(hasCandles(isEmpty = true, candles = emptyList()))
+    }
+
+    @Test
+    fun updateCandlesWithEmptySnapshotIsNoOp() = runBlocking {
+        val producer = CartesianChartModelProducer()
+        val valid = candle(
+            openTime = 1L,
+            open = 9.0,
+            high = 11.0,
+            low = 8.0,
+            close = 10.0,
+        )
+
+        // Vico throws `Series can't be empty` if an empty model is submitted. Both calls must
+        // complete normally: empty snapshots leave the producer untouched, including after data.
+        producer.updateCandles(emptyList())
+        producer.updateCandles(listOf(valid))
+        producer.updateCandles(emptyList())
+    }
+
+    @Test
     fun updateCandlesSubmitsOrderedSnapshotsFromCallerThread() = runBlocking {
         val producer = CartesianChartModelProducer()
         val callerThread = Thread.currentThread()
