@@ -244,3 +244,19 @@ Scope: official Binance sources only (`developers.binance.com`, official `binanc
 
 - The USDⓈ-M Futures prose pages `Kline/Candlestick Data` and `Kline/Candlestick Streams` on `developers.binance.com` returned an anti-bot challenge/SPA shell (no raw `.md` for those routes). Futures-specific wording for REST `limit` maximum/weight and WS field prose were **not read directly**; the mapping relies on the equivalent official Spot docs schema plus the Futures live response. Do not assert a Futures `limit` maximum or weight in code/comments.
 - No reconnect backoff/retry timing numbers were present in the read pages; Task 4 must choose conservative constants and re-check the official reconnect guidance before adding networking.
+
+## Task 4 Binance re-check (2026-12-05, official sources only)
+
+Re-checked before writing repository code. Sources actually read:
+
+- `https://developers.binance.com/docs/derivatives/usds-margined-futures/general-info.md` — REST base `https://fapi.binance.com`; responses ascending oldest-first; all timestamps in milliseconds; `429` on rate-limit breach; `Retry-After` header and "must back off" guidance; IP bans for repeated violations.
+- `https://developers.binance.com/en/docs/products/derivatives-trading-usds-futures/websocket-market-streams/Connect.md` — WS base `wss://fstream.binance.com` with **routed** `/public`, `/market`, `/private` entry points; `ws` mode `/ws/<streamName>`; lowercase stream symbols; kline is a `/market` channel; 24 h connection lifetime; server ping every 3 min with pong required within 10 min; 10 incoming messages/s; 1024 streams per connection.
+- `https://developers.binance.com/en/docs/products/derivatives-trading-usds-futures/websocket-market-streams/Important-WebSocket-Change-Notice.md` — kline stream `<symbol>@kline_<interval>` is explicitly listed under `/market`; legacy unrouted URLs receive only `/public` after 2026-04-23, so the repository uses `wss://fstream.binance.com/market/ws/btcusdt@kline_<interval>`.
+- `https://developers.binance.com/en/docs/llms.txt` — current catalogue lists `GET /fapi/v1/klines` and `POST /{symbol}@kline_{interval}` for USDⓈ-M Futures.
+- `https://raw.githubusercontent.com/binance/binance-api-postman/master/collections/Binance%20Derivatives%20Trading%20USDS%20Futures%20API.json` — official collection: `/fapi/v1/klines` with `symbol=BTCUSDT`, `interval`, `limit`.
+- `https://raw.githubusercontent.com/binance/binance-spot-api-docs/master/rest-api.md` — kline array positions 0/1–5/6, ms times, intervals `1m,5m,15m,1h,4h,1d`, `limit` default 500 / max 1000 (**Spot**), `429`/`Retry-After` back-off rule.
+- `https://raw.githubusercontent.com/binance/binance-spot-api-docs/master/web-socket-streams.md` — `<symbol>@kline_<interval>` payload fields including `k.x` closed flag, `k.t`/`k.T` ms; stream symbols lowercase.
+
+Verified for the repository: REST base/path, symbol/interval query names, epoch-ms, 12-field row shape, lowercase WS stream name, `/market` route, `k.x`, and the requirement to back off on `429`. Not asserted from docs: Futures-specific `limit` max/weight (Spot value is not reused), and any fixed reconnect/backoff duration. The implemented 1 s → 30 s capped exponential backoff is an **app policy**, not a Binance-documented number.
+
+UNVERIFIED remains (same as Task 3): the Futures prose pages `Kline/Candlestick Data` and `Kline/Candlestick Streams` still serve an SPA shell / raw `.md` is unavailable, so Futures-specific `limit` maximum, weight, and field prose were not read directly. No real Binance integration is claimed until Task 8; unit tests use only a fake transport.

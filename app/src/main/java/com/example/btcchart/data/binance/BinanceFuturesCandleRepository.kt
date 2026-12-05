@@ -1,0 +1,341 @@
+package com.example.btcchart.data.binance
+
+import com.example.btcchart.data.CandleRepository
+import com.example.btcchart.data.CandleStreamEvent
+import com.example.btcchart.data.ConnectionState
+import com.example.btcchart.domain.Candle
+import com.example.btcchart.domain.CandleMerger
+import com.example.btcchart.domain.Timeframe
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import okhttp3.Call
+import okhttp3.Callback
+import okhttp3.HttpUrl
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.Response
+import okhttp3.WebSocket
+import okhttp3.WebSocketListener
+import java.io.IOException
+
+/** Result of one REST history request. Failures are values, never thrown at the collector. */
+internal sealed interface CandleFetchResult {
+    data class Success(val rows: List<List<Any?>>) : CandleFetchResult
+    data class Failure(val message: String, val retryable: Boolean) : CandleFetchResult
+}
+
+/**
+ * Minimal testability seam. The only implementation performs real OkHttp I/O; unit tests
+ * inject a deterministic fake. No production data ever comes from a fake.
+ */
+internal interface CandleTransport {
+    suspend fun fetchKlines(
+        symbol: String,
+        interval: Timeframe,
+        limit: Int,
+        nowMs: Long,
+    ): CandleFetchResult
+
+    fun openKlineStream(
+        symbol: String,
+        interval: Timeframe,
+        listener: StreamListener,
+    ): StreamHandle
+
+    interface StreamListener {
+        fun onOpen()
+        fun onKline(event: WsKlineDto)
+        fun onClosed(code: Int, reason: String)
+        fun onFailure(message: String, retryable: Boolean)
+    }
+
+    interface StreamHandle {
+        fun close()
+    }
+}
+
+private sealed interface SocketSignal {
+    val generation: Long
+
+    data class Opened(override val generation: Long) : SocketSignal
+    data class Kline(override val generation: Long, val event: WsKlineDto) : SocketSignal
+    data class Closed(override val generation: Long, val code: Int, val reason: String) : SocketSignal
+    data class Failed(
+        override val generation: Long,
+        val message: String,
+        val retryable: Boolean,
+    ) : SocketSignal
+}
+
+/**
+ * Binance USDⓈ-M Futures public klines: REST history first, then the lowercase
+ * `<symbol>@kline_<interval>` market stream. Retries are bounded by a capped exponential
+ * backoff chosen by this app (Binance docs require backing off on 429 but do not publish
+ * a fixed retry schedule); each retry re-fetches history to fill gaps.
+ */
+internal class BinanceFuturesCandleRepository(
+    client: OkHttpClient,
+    private val transport: CandleTransport = OkHttpCandleTransport(client),
+    private val initialRetryDelayMs: Long = DEFAULT_INITIAL_RETRY_DELAY_MS,
+    private val maxRetryDelayMs: Long = DEFAULT_MAX_RETRY_DELAY_MS,
+    private val nowMs: () -> Long = System::currentTimeMillis,
+) : CandleRepository {
+
+    override fun observeCandles(
+        symbol: String,
+        interval: Timeframe,
+        historyLimit: Int,
+    ): Flow<CandleStreamEvent> = callbackFlow {
+        val signals = Channel<SocketSignal>(Channel.UNLIMITED)
+        var socket: CandleTransport.StreamHandle? = null
+        var snapshot: List<Candle> = emptyList()
+        var hasSnapshot = false
+        var attempt = 0
+        var generation = 0L
+
+        fun connectionState(retryable: Boolean): ConnectionState = when {
+            !retryable -> ConnectionState.ERROR
+            snapshot.isEmpty() -> ConnectionState.OFFLINE
+            else -> ConnectionState.RECONNECTING
+        }
+
+        fun reportFailure(message: String, retryable: Boolean) {
+            trySend(CandleStreamEvent.Error(message, retryable))
+            trySend(CandleStreamEvent.Connection(connectionState(retryable)))
+        }
+
+        fun publishSnapshot(next: List<Candle>) {
+            val changed = !hasSnapshot || next != snapshot
+            snapshot = next
+            hasSnapshot = true
+            if (changed) trySend(CandleStreamEvent.Candles(next))
+        }
+
+        fun applyLiveCandle(candle: Candle) {
+            val previous = snapshot
+            val merged = CandleMerger.merge(previous, listOf(candle))
+            val effective = merged.first {
+                it.symbol == candle.symbol && it.interval == candle.interval &&
+                    it.openTime == candle.openTime
+            }
+            snapshot = merged
+            trySend(CandleStreamEvent.CandleUpdate(effective))
+            if (merged != previous) trySend(CandleStreamEvent.Candles(merged))
+        }
+
+        fun listenerFor(gen: Long) = object : CandleTransport.StreamListener {
+            override fun onOpen() {
+                signals.trySend(SocketSignal.Opened(gen))
+            }
+
+            override fun onKline(event: WsKlineDto) {
+                signals.trySend(SocketSignal.Kline(gen, event))
+            }
+
+            override fun onClosed(code: Int, reason: String) {
+                signals.trySend(SocketSignal.Closed(gen, code, reason))
+            }
+
+            override fun onFailure(message: String, retryable: Boolean) {
+                signals.trySend(SocketSignal.Failed(gen, message, retryable))
+            }
+        }
+
+        fun backoff(): Long {
+            var value = initialRetryDelayMs.coerceAtLeast(1L)
+            repeat(attempt.coerceAtLeast(0)) {
+                if (value >= maxRetryDelayMs / 2) return maxRetryDelayMs.coerceAtLeast(1L)
+                value *= 2
+            }
+            return minOf(value, maxRetryDelayMs.coerceAtLeast(1L))
+        }
+
+        suspend fun runLoop() {
+            try {
+                trySend(CandleStreamEvent.Connection(ConnectionState.LOADING))
+                while (isActive) {
+                    when (val result = transport.fetchKlines(symbol, interval, historyLimit, nowMs())) {
+                        is CandleFetchResult.Failure -> {
+                            reportFailure(result.message, result.retryable)
+                            if (!result.retryable) return
+                            delay(backoff())
+                            attempt++
+                            continue
+                        }
+
+                        is CandleFetchResult.Success -> {
+                            val rows = result.rows.mapNotNull { row ->
+                                BinanceKlineMapper.fromRestKline(symbol, interval, row, nowMs())
+                            }
+                            publishSnapshot(CandleMerger.merge(snapshot, rows))
+                            attempt = 0
+                        }
+                    }
+
+                    val gen = ++generation
+                    val handle = transport.openKlineStream(symbol, interval, listenerFor(gen))
+                    socket = handle
+                    while (isActive) {
+                        val signal = signals.receive()
+                        if (signal.generation != gen) continue // late event from an old socket
+                        when (signal) {
+                            is SocketSignal.Opened -> {
+                                attempt = 0
+                                trySend(CandleStreamEvent.Connection(ConnectionState.CONNECTED))
+                            }
+
+                            is SocketSignal.Kline -> {
+                                val candle = BinanceKlineMapper.fromWebSocketKline(
+                                    signal.event,
+                                    symbol,
+                                    interval,
+                                ) ?: continue // malformed/foreign event: keep last valid candles
+                                applyLiveCandle(candle)
+                            }
+
+                            is SocketSignal.Closed -> {
+                                reportFailure("WebSocket closed (${signal.code})", retryable = true)
+                                handle.close()
+                                socket = null
+                                delay(backoff())
+                                attempt++
+                                break
+                            }
+
+                            is SocketSignal.Failed -> {
+                                reportFailure(signal.message, signal.retryable)
+                                handle.close()
+                                socket = null
+                                if (!signal.retryable) return
+                                delay(backoff())
+                                attempt++
+                                break
+                            }
+                        }
+                    }
+                }
+            } catch (cancelled: CancellationException) {
+                // Collector cancellation is normal; awaitClose/finally owns cleanup.
+            } catch (unexpected: Throwable) {
+                trySend(
+                    CandleStreamEvent.Error(
+                        unexpected.message ?: "Candle stream failed",
+                        retryable = true,
+                    ),
+                )
+                trySend(CandleStreamEvent.Connection(connectionState(retryable = true)))
+            }
+        }
+
+        val loop = launch { runLoop() }
+        try {
+            awaitClose {
+                loop.cancel()
+                socket?.close()
+                socket = null
+                signals.close()
+            }
+        } finally {
+            loop.cancel()
+            socket?.close()
+            socket = null
+            signals.close()
+        }
+    }
+
+    private companion object {
+        const val DEFAULT_INITIAL_RETRY_DELAY_MS = 1_000L
+        const val DEFAULT_MAX_RETRY_DELAY_MS = 30_000L
+    }
+}
+
+/** Official USDⓈ-M REST/WSP endpoints; JSON stays isolated in [BinanceJson]. */
+internal class OkHttpCandleTransport(
+    private val client: OkHttpClient,
+) : CandleTransport {
+
+    override suspend fun fetchKlines(
+        symbol: String,
+        interval: Timeframe,
+        limit: Int,
+        nowMs: Long,
+    ): CandleFetchResult = suspendCancellableCoroutine { continuation ->
+        val url = HttpUrl.Builder()
+            .scheme("https")
+            .host("fapi.binance.com")
+            .addPathSegment("fapi")
+            .addPathSegment("v1")
+            .addPathSegment("klines")
+            .addQueryParameter("symbol", symbol)
+            .addQueryParameter("interval", interval.exchangeInterval)
+            .addQueryParameter("limit", limit.toString())
+            .build()
+        val call = client.newCall(Request.Builder().url(url).build())
+        call.enqueue(object : Callback {
+            override fun onFailure(call: Call, e: IOException) {
+                continuation.resumeWith(
+                    Result.success(
+                        CandleFetchResult.Failure(e.message ?: "REST request failed", true),
+                    ),
+                )
+            }
+
+            override fun onResponse(call: Call, response: Response) {
+                response.use {
+                    if (!it.isSuccessful) {
+                        continuation.resumeWith(
+                            Result.success(
+                                CandleFetchResult.Failure(
+                                    "HTTP ${it.code}",
+                                    retryable = it.code == 429 || it.code >= 500,
+                                ),
+                            ),
+                        )
+                        return
+                    }
+                    val rows = runCatching { BinanceJson.restKlines(it.body.string()) }
+                        .getOrDefault(emptyList())
+                    continuation.resumeWith(Result.success(CandleFetchResult.Success(rows)))
+                }
+            }
+        })
+        continuation.invokeOnCancellation { call.cancel() }
+    }
+
+    override fun openKlineStream(
+        symbol: String,
+        interval: Timeframe,
+        listener: CandleTransport.StreamListener,
+    ): CandleTransport.StreamHandle {
+        val stream = "${symbol.lowercase()}@kline_${interval.exchangeInterval}"
+        val request = Request.Builder()
+            .url("wss://fstream.binance.com/market/ws/$stream")
+            .build()
+        val webSocket: WebSocket = client.newWebSocket(request, object : WebSocketListener() {
+            override fun onOpen(webSocket: WebSocket, response: Response) = listener.onOpen()
+
+            override fun onMessage(webSocket: WebSocket, text: String) {
+                val event = BinanceJson.webSocketKline(text) ?: return
+                listener.onKline(event)
+            }
+
+            override fun onClosed(webSocket: WebSocket, code: Int, reason: String) =
+                listener.onClosed(code, reason)
+
+            override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) =
+                listener.onFailure(t.message ?: "WebSocket failure", retryable = true)
+        })
+        return object : CandleTransport.StreamHandle {
+            override fun close() {
+                webSocket.cancel()
+            }
+        }
+    }
+}
