@@ -1,0 +1,57 @@
+package com.example.btcchart.chart
+
+import com.example.btcchart.domain.Candle
+import com.example.btcchart.domain.CandleMerger
+import com.patrykandpatrick.vico.compose.cartesian.data.CartesianChartModelProducer
+import com.patrykandpatrick.vico.compose.cartesian.data.candlestickModel
+
+/** Pure App → Vico chart-model conversion. No Vico types leak into domain/data/UI state. */
+object CandleChartModel {
+
+    /**
+     * OHLC arrays for one candlestick layer. Volume stays in the domain model; Vico's
+     * candlestick model accepts OHLC (plus optional x) only.
+     */
+    data class Series(
+        val x: List<Double>,
+        val opening: List<Double>,
+        val closing: List<Double>,
+        val low: List<Double>,
+        val high: List<Double>,
+    )
+
+    /**
+     * Snapshots the candles into a stable, chronologically ordered series: duplicates by
+     * (symbol, interval, openTime) are already removed by [CandleMerger], and x is the
+     * chronological index so a missing candle never produces a fake time gap in the chart.
+     */
+    fun toVicoCandles(candles: List<Candle>): Series {
+        val ordered = CandleMerger.merge(emptyList(), candles)
+        return Series(
+            x = ordered.indices.map { it.toDouble() },
+            opening = ordered.map { it.open },
+            closing = ordered.map { it.close },
+            low = ordered.map { it.low },
+            high = ordered.map { it.high },
+        )
+    }
+}
+
+/**
+ * Submits one snapshot to the producer. [runTransaction] is suspending and serializes updates;
+ * Vico generates the model off the main thread, so the series is computed here, before the
+ * transaction, and only immutable lists are read inside it. The producer is owned by the
+ * ViewModel and is never replaced.
+ */
+suspend fun CartesianChartModelProducer.updateCandles(candles: List<Candle>) {
+    val series = CandleChartModel.toVicoCandles(candles)
+    runTransaction {
+        candlestickModel(
+            x = series.x,
+            opening = series.opening,
+            closing = series.closing,
+            low = series.low,
+            high = series.high,
+        )
+    }
+}
