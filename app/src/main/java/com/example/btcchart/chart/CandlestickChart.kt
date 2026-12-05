@@ -76,6 +76,7 @@ fun CandlestickChart(
         layer,
         endAxis = endAxis,
         bottomAxis = bottomAxis,
+        marker = rememberOhlcMarker(),
         decorations = listOf(rememberLastPriceLine()),
         getXStep = { _, _, _ -> 1.0 },
     )
