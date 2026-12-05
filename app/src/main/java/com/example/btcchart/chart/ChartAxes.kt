@@ -16,6 +16,16 @@ internal fun openTimeForX(extras: CandleChartModel.TimeAxisExtras?, x: Double): 
 internal fun formatAxisPrice(value: Double): String =
     if (value.isFinite()) String.format(Locale.US, "%.2f", value) else "--"
 
+/** Nhãn trục thời gian UTC có ngày tháng: dd/MM HH:mm cho intraday, dd/MM cho khung ngày. */
+internal fun formatAxisDateTime(openTimeMs: Long, interval: Timeframe): String {
+    val pattern = if (interval == Timeframe.D1) "dd/MM" else "dd/MM HH:mm"
+    val formatter = SimpleDateFormat(pattern, Locale.US)
+    formatter.timeZone = TimeZone.getTimeZone("UTC")
+    val calendar = Calendar.getInstance(TimeZone.getTimeZone("UTC"))
+    calendar.timeInMillis = openTimeMs
+    return formatter.format(calendar.time)
+}
+
 /** Nhãn trục thời gian UTC: HH:mm cho intraday, MM/dd cho khung ngày. */
 internal fun formatAxisTime(openTimeMs: Long, interval: Timeframe): String {
     val pattern = if (interval == Timeframe.D1) "MM/dd" else "HH:mm"

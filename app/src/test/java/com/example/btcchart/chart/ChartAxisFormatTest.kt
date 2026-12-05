@@ -2,6 +2,7 @@ package com.example.btcchart.chart
 
 import com.example.btcchart.domain.Timeframe
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ChartAxisFormatTest {
@@ -44,5 +45,19 @@ class ChartAxisFormatTest {
     @Test
     fun missingExtrasHaveNoOpenTime() {
         org.junit.Assert.assertNull(openTimeForX(null, 0.0))
+    }
+
+    @Test
+    fun dateTimeAxisIncludesDayMonthAndTime() {
+        assertEquals("14/11 22:13", formatAxisDateTime(1_700_000_000_000, Timeframe.M1))
+        assertEquals("14/11 22:13", formatAxisDateTime(1_700_000_000_000, Timeframe.H4))
+        assertEquals("14/11", formatAxisDateTime(1_700_000_000_000, Timeframe.D1))
+    }
+
+    @Test
+    fun nonFiniteOrNegativeTimeIsSafe() {
+        val text = formatAxisDateTime(-1L, Timeframe.M5)
+        assertTrue(text.isNotBlank())
+        assertTrue(text.length <= 12)
     }
 }
