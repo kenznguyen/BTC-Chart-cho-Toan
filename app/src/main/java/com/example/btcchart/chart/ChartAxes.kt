@@ -26,6 +26,10 @@ internal fun formatAxisDateTime(openTimeMs: Long, interval: Timeframe): String {
     return formatter.format(calendar.time)
 }
 
+/** Nhãn dùng cho trục thời gian: luôn có ngày tháng. */
+internal fun formatAxisLabel(openTimeMs: Long, interval: Timeframe): String =
+    formatAxisDateTime(openTimeMs, interval)
+
 /** Nhãn trục thời gian UTC: HH:mm cho intraday, MM/dd cho khung ngày. */
 internal fun formatAxisTime(openTimeMs: Long, interval: Timeframe): String {
     val pattern = if (interval == Timeframe.D1) "MM/dd" else "HH:mm"

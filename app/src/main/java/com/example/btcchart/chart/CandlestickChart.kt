@@ -69,7 +69,7 @@ fun CandlestickChart(
     val rangeProvider = remember { StableCandleRangeProvider() }
     val lastInterval = remember { mutableStateOf<com.example.btcchart.domain.Timeframe?>(null) }
     val crosshair = remember { mutableStateOf<CrosshairAnchor?>(null) }
-    val orderedCandles = CandleChartModel.orderedCandles(candles)
+    val orderedCandles = remember(candles) { CandleChartModel.orderedCandles(candles) }
     val timeExtras = remember(candles) {
         CandleChartModel.TimeAxisExtras(
             openTimes = orderedCandles.map { it.openTime },
@@ -89,7 +89,8 @@ fun CandlestickChart(
     }
 
     val crosshairLine = remember { LineComponent(fill = Fill(Color(0xFF64748B)), thickness = 1.dp) }
-    val crosshairDecoration = remember(crosshair.value) {
+    val currentTimeExtras = rememberUpdatedState(timeExtras)
+    val crosshairDecoration = remember {
         object : Decoration {
             override fun drawUnderLayers(context: CartesianDrawingContext) = Unit
             override fun drawOverLayers(context: CartesianDrawingContext) {
@@ -99,12 +100,12 @@ fun CandlestickChart(
             }
         }
     }
-    val markerVisibilityListener = remember(timeExtras) {
+    val markerVisibilityListener = remember {
         object : CartesianMarkerVisibilityListener {
             private fun update(targets: List<CartesianMarker.Target>) {
                 val target = targets.firstOrNull() as? CandlestickCartesianLayerMarkerTarget
                 crosshair.value = target?.let {
-                    anchorFromValues(it.x, it.closingCanvasY, timeExtras)
+                    anchorFromValues(it.x, it.closingCanvasY, currentTimeExtras.value)
                 }
             }
             override fun onShown(marker: CartesianMarker, targets: List<CartesianMarker.Target>) = update(targets)
@@ -125,7 +126,7 @@ fun CandlestickChart(
         valueFormatter = CartesianValueFormatter { context, value, _ ->
             val extras = context.model.extraStore.getOrNull(CandleChartModel.TimeAxisKey)
             val openTime = openTimeForX(extras, value)
-            if (extras != null && openTime != null) formatAxisTime(openTime, extras.interval) else ""
+            if (extras != null && openTime != null) formatAxisLabel(openTime, extras.interval) else ""
         },
     )
     val interval = candles.firstOrNull()?.interval
@@ -141,8 +142,9 @@ fun CandlestickChart(
         getXStep = { _, _, _ -> 1.0 },
     )
     val followLatest = remember { mutableStateOf(true) }
+    val pinnedToLatest = remember { mutableStateOf(true) }
     val autoScrollCondition = remember {
-        AutoScrollCondition { _, _ -> followLatest.value }
+        AutoScrollCondition { _, _ -> pinnedToLatest.value && followLatest.value }
     }
     val scrollState = key(interval) {
         rememberVicoScrollState(
@@ -160,13 +162,16 @@ fun CandlestickChart(
     }
     LaunchedEffect(scrollState) {
         snapshotFlow { scrollState.value to scrollState.maxValue }.collect { (value, max) ->
-            followLatest.value = shouldFollowLatest(value, max, true)
+            val atEdge = shouldFollowLatest(value, max, true)
+            followLatest.value = atEdge
+            if (!atEdge) pinnedToLatest.value = false
         }
     }
     LaunchedEffect(resetRequest) {
         if (resetRequest > 0) {
             scrollState.scroll(resetTarget().scroll)
             zoomState.zoom(resetTarget().zoom)
+            pinnedToLatest.value = true
             followLatest.value = true
         }
     }

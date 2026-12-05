@@ -1,5 +1,7 @@
 package com.example.btcchart.chart
 
+import com.patrykandpatrick.vico.compose.cartesian.Scroll
+import com.patrykandpatrick.vico.compose.cartesian.Zoom
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -17,7 +19,7 @@ class ChartResetTest {
     @Test
     fun resetTargetAlwaysDescribesLatestEdgeAndContentZoom() {
         val target = resetTarget()
-        assertEquals("End", target.scrollName)
-        assertEquals("Content", target.zoomName)
+        assertEquals(Scroll.Absolute.End, target.scroll)
+        assertEquals(Zoom.Content, target.zoom)
     }
 }

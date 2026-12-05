@@ -55,6 +55,12 @@ class ChartAxisFormatTest {
     }
 
     @Test
+    fun axisLabelUsesDateAwareFormatter() {
+        assertEquals("14/11 22:13", formatAxisLabel(1_700_000_000_000, Timeframe.M5))
+        assertEquals("14/11", formatAxisLabel(1_700_000_000_000, Timeframe.D1))
+    }
+
+    @Test
     fun nonFiniteOrNegativeTimeIsSafe() {
         val text = formatAxisDateTime(-1L, Timeframe.M5)
         assertTrue(text.isNotBlank())

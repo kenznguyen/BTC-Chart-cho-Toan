@@ -26,4 +26,5 @@
     <string name="chart_no_data">No data</string>
     <string name="chart_volume">24h Vol %1$s</string>
     <string name="chart_reset">Reset view</string>
+    <string name="chart_not_available">—</string>
 </resources>

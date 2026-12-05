@@ -7,8 +7,6 @@ import com.patrykandpatrick.vico.compose.cartesian.Zoom
 internal data class ChartResetTarget(
     val scroll: Scroll.Absolute,
     val zoom: Zoom,
-    val scrollName: String = "End",
-    val zoomName: String = "Content",
 )
 
 internal fun resetTarget(): ChartResetTarget = ChartResetTarget(

@@ -112,7 +112,7 @@ fun ChartScreen(
                     style = MaterialTheme.typography.headlineSmall,
                 )
                 Text(
-                    text = stringResource(R.string.chart_volume, stringResource(R.string.chart_no_data)),
+                    text = stringResource(R.string.chart_volume, stringResource(R.string.chart_not_available)),
                     style = MaterialTheme.typography.bodySmall,
                 )
             }
@@ -150,8 +150,10 @@ fun ChartScreen(
                     lastUpdateAt = state.lastUpdateAt,
                     onRetry = viewModel::retry,
                 )
-                Button(onClick = { resetRequest += 1 }) {
-                    Text(stringResource(R.string.chart_reset))
+                if (state.candles.isNotEmpty()) {
+                    Button(onClick = { resetRequest += 1 }) {
+                        Text(stringResource(R.string.chart_reset))
+                    }
                 }
             }
         }
