@@ -17,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import com.example.btcchart.R
 import com.example.btcchart.domain.Candle
+import com.example.btcchart.domain.Timeframe
 import com.patrykandpatrick.vico.compose.cartesian.AutoScrollCondition
 import com.patrykandpatrick.vico.compose.cartesian.CartesianChartHost
 import com.patrykandpatrick.vico.compose.cartesian.CartesianDrawingContext
@@ -67,15 +68,10 @@ fun CandlestickChart(
     // before the next is submitted, so ordering does not depend on Vico's internal mutex.
     val currentCandles = rememberUpdatedState(candles)
     val rangeProvider = remember { StableCandleRangeProvider() }
-    val lastInterval = remember { mutableStateOf<com.example.btcchart.domain.Timeframe?>(null) }
+    val lastInterval = remember { mutableStateOf<Timeframe?>(null) }
     val crosshair = remember { mutableStateOf<CrosshairAnchor?>(null) }
     val orderedCandles = remember(candles) { CandleChartModel.orderedCandles(candles) }
-    val timeExtras = remember(candles) {
-        CandleChartModel.TimeAxisExtras(
-            openTimes = orderedCandles.map { it.openTime },
-            interval = orderedCandles.firstOrNull()?.interval ?: com.example.btcchart.domain.Timeframe.M1,
-        )
-    }
+    val timeExtras = remember(candles) { CandleChartModel.timeAxisExtras(candles) }
     LaunchedEffect(chartModelProducer) {
         snapshotFlow { currentCandles.value }.collect { snapshot ->
             val interval = snapshot.firstOrNull()?.interval

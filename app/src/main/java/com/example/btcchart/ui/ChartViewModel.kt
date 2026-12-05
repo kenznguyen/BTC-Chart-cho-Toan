@@ -153,7 +153,10 @@ class ChartViewModel(
                             candles = next,
                             loading = false,
                             refreshing = false,
-                            error = null,
+                            error = if (
+                                state.connectionState == ConnectionState.CONNECTED ||
+                                state.connectionState == ConnectionState.LOADING
+                            ) null else state.error,
                             lastUpdateAt = if (next.isEmpty()) {
                                 state.lastUpdateAt
                             } else {

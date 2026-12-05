@@ -2,6 +2,7 @@ package com.example.btcchart.chart
 
 import com.example.btcchart.domain.Candle
 import com.example.btcchart.domain.CandleMerger
+import com.example.btcchart.domain.Timeframe
 import com.patrykandpatrick.vico.compose.cartesian.data.CartesianChartModelProducer
 import com.patrykandpatrick.vico.compose.cartesian.data.candlestickModel
 import com.patrykandpatrick.vico.compose.common.data.ExtraStore
@@ -10,7 +11,7 @@ import com.patrykandpatrick.vico.compose.common.data.ExtraStore
 object CandleChartModel {
 
     /** Time-axis extras, stored in the Vico model transaction alongside candle series. */
-    data class TimeAxisExtras(val openTimes: List<Long>, val interval: com.example.btcchart.domain.Timeframe)
+    data class TimeAxisExtras(val openTimes: List<Long>, val interval: Timeframe)
 
     val TimeAxisKey = ExtraStore.Key<TimeAxisExtras>()
     data class LastPriceExtras(val price: Double, val isUp: Boolean)
@@ -36,6 +37,14 @@ object CandleChartModel {
      */
     fun orderedCandles(candles: List<Candle>): List<Candle> =
         CandleMerger.merge(emptyList(), candles)
+
+    fun timeAxisExtras(candles: List<Candle>): TimeAxisExtras {
+        val ordered = orderedCandles(candles)
+        return TimeAxisExtras(
+            openTimes = ordered.map { it.openTime },
+            interval = ordered.firstOrNull()?.interval ?: Timeframe.M1,
+        )
+    }
 
     fun toVicoCandles(candles: List<Candle>): Series {
         val ordered = orderedCandles(candles)

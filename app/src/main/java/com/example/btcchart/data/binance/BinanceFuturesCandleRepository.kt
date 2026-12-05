@@ -7,6 +7,7 @@ import com.example.btcchart.domain.Candle
 import com.example.btcchart.domain.CandleMerger
 import com.example.btcchart.domain.Timeframe
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.delay
@@ -94,7 +95,7 @@ internal class BinanceFuturesCandleRepository(
         interval: Timeframe,
         historyLimit: Int,
     ): Flow<CandleStreamEvent> = callbackFlow {
-        val signals = Channel<SocketSignal>(Channel.UNLIMITED)
+        val signals = Channel<SocketSignal>(64, BufferOverflow.DROP_OLDEST)
         var socket: CandleTransport.StreamHandle? = null
         var snapshot: List<Candle> = emptyList()
         var hasSnapshot = false

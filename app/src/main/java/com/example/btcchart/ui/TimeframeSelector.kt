@@ -1,8 +1,9 @@
 package com.example.btcchart.ui
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -29,9 +30,10 @@ fun TimeframeSelector(
     onSelect: (Timeframe) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Row(
+    FlowRow(
         modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Timeframe.entries.forEach { timeframe ->
             FilterChip(
@@ -44,7 +46,7 @@ fun TimeframeSelector(
                         softWrap = false,
                     )
                 },
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.widthIn(min = 64.dp),
             )
         }
     }

@@ -249,4 +249,15 @@ class CandleChartModelTest {
         // Reaching here means both transactions were accepted and serialized by Vico.
         assertEquals(2, guarded.size)
     }
+
+    @Test
+    fun timeAxisExtrasCarryOrderedTimesAndInterval() {
+        val first = candle(openTime = 2L, open = 9.0, high = 11.0, low = 8.0, close = 10.0)
+        val last = candle(openTime = 1L, open = 19.0, high = 21.0, low = 18.0, close = 20.0)
+
+        val extras = CandleChartModel.timeAxisExtras(listOf(first, last))
+
+        assertEquals(listOf(1L, 2L), extras.openTimes)
+        assertEquals(com.example.btcchart.domain.Timeframe.M1, extras.interval)
+    }
 }

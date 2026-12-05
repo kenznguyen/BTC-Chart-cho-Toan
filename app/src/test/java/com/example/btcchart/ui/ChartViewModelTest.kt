@@ -51,6 +51,19 @@ class ChartViewModelTest {
     )
 
     @Test
+    fun snapshotDuringReconnectKeepsErrorMessage() = runBlocking {
+        val vm = viewModel()
+        repository.emit(CandleStreamEvent.Candles(listOf(candle())))
+        repository.emit(CandleStreamEvent.Error("lost", retryable = true))
+        assertEquals("lost", vm.uiState.value.error)
+
+        repository.emit(CandleStreamEvent.Candles(listOf(candle(close = 101.0))))
+
+        assertEquals("lost", vm.uiState.value.error)
+        assertEquals(ConnectionState.RECONNECTING, vm.uiState.value.connectionState)
+    }
+
+    @Test
     fun initialStateIsLoadingWithExactDefaults() {
         val vm = viewModel()
         val state = vm.uiState.value
