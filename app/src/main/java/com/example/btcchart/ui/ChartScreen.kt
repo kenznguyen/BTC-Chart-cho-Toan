@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -12,6 +13,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.res.stringResource
@@ -54,6 +58,7 @@ fun ChartScreen(
     modifier: Modifier = Modifier,
 ) {
     val state by viewModel.uiState.collectAsState()
+    var resetRequest by remember { mutableIntStateOf(0) }
 
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner, viewModel) {
@@ -133,16 +138,22 @@ fun ChartScreen(
                 isLoading = state.loading,
                 isEmpty = state.candles.isEmpty(),
                 candles = state.candles,
+                resetRequest = resetRequest,
             )
         }
 
         Card(modifier = Modifier.fillMaxWidth()) {
-            ChartStatusBar(
-                connectionState = statusConnectionState,
-                hasCandles = state.candles.isNotEmpty(),
-                lastUpdateAt = state.lastUpdateAt,
-                onRetry = viewModel::retry,
-            )
+            Column(modifier = Modifier.padding(12.dp)) {
+                ChartStatusBar(
+                    connectionState = statusConnectionState,
+                    hasCandles = state.candles.isNotEmpty(),
+                    lastUpdateAt = state.lastUpdateAt,
+                    onRetry = viewModel::retry,
+                )
+                Button(onClick = { resetRequest += 1 }) {
+                    Text(stringResource(R.string.chart_reset))
+                }
+            }
         }
     }
 }

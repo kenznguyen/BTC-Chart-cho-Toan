@@ -59,6 +59,7 @@ fun CandlestickChart(
     isLoading: Boolean = false,
     isEmpty: Boolean = false,
     candles: List<Candle> = emptyList(),
+    resetRequest: Int = 0,
 ) {
     // LaunchedEffect remembers its block keyed by the producer alone, so read the current
     // snapshot through rememberUpdatedState; a raw `snapshotFlow { candles }` would keep the
@@ -139,19 +140,35 @@ fun CandlestickChart(
         decorations = priceDecorations + crosshairDecoration,
         getXStep = { _, _, _ -> 1.0 },
     )
+    val followLatest = remember { mutableStateOf(true) }
+    val autoScrollCondition = remember {
+        AutoScrollCondition { _, _ -> followLatest.value }
+    }
     val scrollState = key(interval) {
         rememberVicoScrollState(
             scrollEnabled = true,
-            initialScroll = Scroll.Absolute.End,
-            autoScrollCondition = AutoScrollCondition.OnModelGrowth,
+            initialScroll = resetTarget().scroll,
+            autoScrollCondition = autoScrollCondition,
         )
     }
     val zoomState = key(interval) {
         rememberVicoZoomState(
             zoomEnabled = true,
-            initialZoom = Zoom.Content,
+            initialZoom = resetTarget().zoom,
             minZoom = Zoom.Content,
         )
+    }
+    LaunchedEffect(scrollState) {
+        snapshotFlow { scrollState.value to scrollState.maxValue }.collect { (value, max) ->
+            followLatest.value = shouldFollowLatest(value, max, true)
+        }
+    }
+    LaunchedEffect(resetRequest) {
+        if (resetRequest > 0) {
+            scrollState.scroll(resetTarget().scroll)
+            zoomState.zoom(resetTarget().zoom)
+            followLatest.value = true
+        }
     }
 
     if (!hasCandles(isEmpty, candles)) {
