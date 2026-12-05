@@ -13,7 +13,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import com.example.btcchart.R
 import com.example.btcchart.domain.Candle
+import com.patrykandpatrick.vico.compose.cartesian.AutoScrollCondition
 import com.patrykandpatrick.vico.compose.cartesian.CartesianChartHost
+import com.patrykandpatrick.vico.compose.cartesian.Scroll
+import com.patrykandpatrick.vico.compose.cartesian.Zoom
 import com.patrykandpatrick.vico.compose.cartesian.axis.HorizontalAxis
 import com.patrykandpatrick.vico.compose.cartesian.axis.VerticalAxis
 import com.patrykandpatrick.vico.compose.cartesian.data.CartesianChartModelProducer
@@ -80,8 +83,16 @@ fun CandlestickChart(
         decorations = listOf(rememberLastPriceLine()),
         getXStep = { _, _, _ -> 1.0 },
     )
-    val scrollState = rememberVicoScrollState()
-    val zoomState = rememberVicoZoomState()
+    val scrollState = rememberVicoScrollState(
+        scrollEnabled = true,
+        initialScroll = Scroll.Absolute.End,
+        autoScrollCondition = AutoScrollCondition.Never,
+    )
+    val zoomState = rememberVicoZoomState(
+        zoomEnabled = true,
+        initialZoom = Zoom.Content,
+        minZoom = Zoom.Content,
+    )
 
     if (!hasCandles(isEmpty, candles)) {
         Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
