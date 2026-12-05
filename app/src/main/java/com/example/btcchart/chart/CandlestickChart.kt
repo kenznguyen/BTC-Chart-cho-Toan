@@ -8,6 +8,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -17,12 +19,19 @@ import com.example.btcchart.R
 import com.example.btcchart.domain.Candle
 import com.patrykandpatrick.vico.compose.cartesian.AutoScrollCondition
 import com.patrykandpatrick.vico.compose.cartesian.CartesianChartHost
+import com.patrykandpatrick.vico.compose.cartesian.CartesianDrawingContext
+import com.patrykandpatrick.vico.compose.cartesian.decoration.Decoration
 import com.patrykandpatrick.vico.compose.cartesian.Scroll
 import com.patrykandpatrick.vico.compose.cartesian.Zoom
 import com.patrykandpatrick.vico.compose.cartesian.axis.HorizontalAxis
 import com.patrykandpatrick.vico.compose.cartesian.axis.VerticalAxis
 import com.patrykandpatrick.vico.compose.cartesian.data.CartesianChartModelProducer
 import com.patrykandpatrick.vico.compose.cartesian.data.CartesianValueFormatter
+import com.patrykandpatrick.vico.compose.cartesian.marker.CandlestickCartesianLayerMarkerTarget
+import com.patrykandpatrick.vico.compose.cartesian.marker.CartesianMarker
+import com.patrykandpatrick.vico.compose.cartesian.marker.CartesianMarkerVisibilityListener
+import com.patrykandpatrick.vico.compose.common.Fill
+import com.patrykandpatrick.vico.compose.common.component.LineComponent
 import com.patrykandpatrick.vico.compose.cartesian.layer.rememberCandlestickCartesianLayer
 import com.patrykandpatrick.vico.compose.cartesian.rememberCartesianChart
 import com.patrykandpatrick.vico.compose.cartesian.rememberVicoScrollState
@@ -58,12 +67,50 @@ fun CandlestickChart(
     val currentCandles = rememberUpdatedState(candles)
     val rangeProvider = remember { StableCandleRangeProvider() }
     val lastInterval = remember { mutableStateOf<com.example.btcchart.domain.Timeframe?>(null) }
+    val crosshair = remember { mutableStateOf<CrosshairAnchor?>(null) }
+    val orderedCandles = CandleChartModel.orderedCandles(candles)
+    val timeExtras = remember(candles) {
+        CandleChartModel.TimeAxisExtras(
+            openTimes = orderedCandles.map { it.openTime },
+            interval = orderedCandles.firstOrNull()?.interval ?: com.example.btcchart.domain.Timeframe.M1,
+        )
+    }
     LaunchedEffect(chartModelProducer) {
         snapshotFlow { currentCandles.value }.collect { snapshot ->
             val interval = snapshot.firstOrNull()?.interval
-            if (snapshot.isEmpty() || interval != lastInterval.value) rangeProvider.reset()
+            if (snapshot.isEmpty() || interval != lastInterval.value) {
+                rangeProvider.reset()
+                crosshair.value = null
+            }
             lastInterval.value = interval
             chartModelProducer.updateCandles(snapshot)
+        }
+    }
+
+    val crosshairLine = remember { LineComponent(fill = Fill(Color(0xFF64748B)), thickness = 1.dp) }
+    val crosshairDecoration = remember(crosshair.value) {
+        object : Decoration {
+            override fun drawUnderLayers(context: CartesianDrawingContext) = Unit
+            override fun drawOverLayers(context: CartesianDrawingContext) {
+                val anchor = crosshair.value ?: return
+                val bounds = context.layerBounds
+                crosshairLine.drawHorizontal(context, bounds.left, bounds.right, anchor.canvasY)
+            }
+        }
+    }
+    val markerVisibilityListener = remember(timeExtras) {
+        object : CartesianMarkerVisibilityListener {
+            private fun update(targets: List<CartesianMarker.Target>) {
+                val target = targets.firstOrNull() as? CandlestickCartesianLayerMarkerTarget
+                crosshair.value = target?.let {
+                    anchorFromValues(it.x, it.closingCanvasY, timeExtras)
+                }
+            }
+            override fun onShown(marker: CartesianMarker, targets: List<CartesianMarker.Target>) = update(targets)
+            override fun onUpdated(marker: CartesianMarker, targets: List<CartesianMarker.Target>) = update(targets)
+            override fun onHidden(marker: CartesianMarker) {
+                crosshair.value = null
+            }
         }
     }
 
@@ -82,13 +129,14 @@ fun CandlestickChart(
     )
     val interval = candles.firstOrNull()?.interval
     val priceInfo = lastPriceInfo(candles)
-    val decorations = if (priceInfo != null) listOf(rememberLastPriceLine(priceInfo.second)) else emptyList()
+    val priceDecorations = if (priceInfo != null) listOf(rememberLastPriceLine(priceInfo.second)) else emptyList()
     val chart = rememberCartesianChart(
         layer,
         endAxis = endAxis,
         bottomAxis = bottomAxis,
         marker = rememberOhlcMarker(),
-        decorations = decorations,
+        markerVisibilityListener = markerVisibilityListener,
+        decorations = priceDecorations + crosshairDecoration,
         getXStep = { _, _, _ -> 1.0 },
     )
     val scrollState = key(interval) {
