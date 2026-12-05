@@ -86,6 +86,7 @@ internal class BinanceFuturesCandleRepository(
     private val initialRetryDelayMs: Long = DEFAULT_INITIAL_RETRY_DELAY_MS,
     private val maxRetryDelayMs: Long = DEFAULT_MAX_RETRY_DELAY_MS,
     private val nowMs: () -> Long = System::currentTimeMillis,
+    private val maxConsecutiveFailures: Int = DEFAULT_MAX_CONSECUTIVE_FAILURES,
 ) : CandleRepository {
 
     override fun observeCandles(
@@ -98,6 +99,7 @@ internal class BinanceFuturesCandleRepository(
         var snapshot: List<Candle> = emptyList()
         var hasSnapshot = false
         var attempt = 0
+        var consecutiveFailures = 0
         var generation = 0L
 
         fun connectionState(retryable: Boolean): ConnectionState = when {
@@ -121,13 +123,7 @@ internal class BinanceFuturesCandleRepository(
         fun applyLiveCandle(candle: Candle) {
             val previous = snapshot
             val merged = CandleMerger.merge(previous, listOf(candle))
-            val effective = merged.first {
-                it.symbol == candle.symbol && it.interval == candle.interval &&
-                    it.openTime == candle.openTime
-            }
-            snapshot = merged
-            trySend(CandleStreamEvent.CandleUpdate(effective))
-            if (merged != previous) trySend(CandleStreamEvent.Candles(merged))
+            publishSnapshot(merged)
         }
 
         fun listenerFor(gen: Long) = object : CandleTransport.StreamListener {
@@ -163,19 +159,24 @@ internal class BinanceFuturesCandleRepository(
                 while (isActive) {
                     when (val result = transport.fetchKlines(symbol, interval, historyLimit, nowMs())) {
                         is CandleFetchResult.Failure -> {
-                            reportFailure(result.message, result.retryable)
-                            if (!result.retryable) return
+                            consecutiveFailures++
+                            val terminal = !result.retryable ||
+                                consecutiveFailures >= maxConsecutiveFailures
+                            reportFailure(result.message, retryable = !terminal)
+                            if (terminal) return
                             delay(backoff())
                             attempt++
                             continue
                         }
 
                         is CandleFetchResult.Success -> {
+                            val now = nowMs()
                             val rows = result.rows.mapNotNull { row ->
-                                BinanceKlineMapper.fromRestKline(symbol, interval, row, nowMs())
+                                BinanceKlineMapper.fromRestKline(symbol, interval, row, now)
                             }
                             publishSnapshot(CandleMerger.merge(snapshot, rows))
                             attempt = 0
+                            consecutiveFailures = 0
                         }
                     }
 
@@ -188,6 +189,7 @@ internal class BinanceFuturesCandleRepository(
                         when (signal) {
                             is SocketSignal.Opened -> {
                                 attempt = 0
+                                consecutiveFailures = 0
                                 trySend(CandleStreamEvent.Connection(ConnectionState.CONNECTED))
                             }
 
@@ -201,19 +203,25 @@ internal class BinanceFuturesCandleRepository(
                             }
 
                             is SocketSignal.Closed -> {
-                                reportFailure("WebSocket closed (${signal.code})", retryable = true)
+                                consecutiveFailures++
+                                val terminal = consecutiveFailures >= maxConsecutiveFailures
+                                reportFailure("WebSocket closed (${signal.code})", retryable = !terminal)
                                 handle.close()
                                 socket = null
+                                if (terminal) return
                                 delay(backoff())
                                 attempt++
                                 break
                             }
 
                             is SocketSignal.Failed -> {
-                                reportFailure(signal.message, signal.retryable)
+                                consecutiveFailures++
+                                val terminal = !signal.retryable ||
+                                    consecutiveFailures >= maxConsecutiveFailures
+                                reportFailure(signal.message, retryable = !terminal)
                                 handle.close()
                                 socket = null
-                                if (!signal.retryable) return
+                                if (terminal) return
                                 delay(backoff())
                                 attempt++
                                 break
@@ -250,9 +258,10 @@ internal class BinanceFuturesCandleRepository(
         }
     }
 
-    private companion object {
+    internal companion object {
         const val DEFAULT_INITIAL_RETRY_DELAY_MS = 1_000L
         const val DEFAULT_MAX_RETRY_DELAY_MS = 30_000L
+        const val DEFAULT_MAX_CONSECUTIVE_FAILURES = 5
     }
 }
 
@@ -282,7 +291,10 @@ internal class OkHttpCandleTransport(
             override fun onFailure(call: Call, e: IOException) {
                 continuation.resumeWith(
                     Result.success(
-                        CandleFetchResult.Failure(e.message ?: "REST request failed", true),
+                        CandleFetchResult.Failure(
+                            e.message ?: "REST request failed",
+                            isRetryableIo(e),
+                        ),
                     ),
                 )
             }
@@ -300,9 +312,16 @@ internal class OkHttpCandleTransport(
                         )
                         return
                     }
-                    val rows = runCatching { BinanceJson.restKlines(it.body.string()) }
-                        .getOrDefault(emptyList())
-                    continuation.resumeWith(Result.success(CandleFetchResult.Success(rows)))
+                    val rows = BinanceJson.restKlines(it.body.string())
+                    continuation.resumeWith(
+                        Result.success(
+                            if (rows == null) {
+                                CandleFetchResult.Failure("Malformed history response", retryable = true)
+                            } else {
+                                CandleFetchResult.Success(rows)
+                            },
+                        ),
+                    )
                 }
             }
         })
@@ -330,7 +349,7 @@ internal class OkHttpCandleTransport(
                 listener.onClosed(code, reason)
 
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) =
-                listener.onFailure(t.message ?: "WebSocket failure", retryable = true)
+                listener.onFailure(t.message ?: "WebSocket failure", isRetryable(t))
         })
         return object : CandleTransport.StreamHandle {
             override fun close() {

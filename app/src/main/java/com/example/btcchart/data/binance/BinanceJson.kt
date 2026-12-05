@@ -9,12 +9,12 @@ import org.json.JSONObject
  */
 object BinanceJson {
 
-    fun restKlines(json: String): List<List<Any?>> = runCatching {
+    fun restKlines(json: String): List<List<Any?>>? = runCatching {
         val rows = JSONArray(json)
         (0 until rows.length()).map { index ->
             rows.optJSONArray(index)?.toValues() ?: emptyList()
         }
-    }.getOrDefault(emptyList())
+    }.getOrNull()
 
     fun webSocketKline(json: String): WsKlineDto? = runCatching {
         val event = JSONObject(json)

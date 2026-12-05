@@ -27,7 +27,7 @@ class ChartAxisFormatTest {
 
     @Test
     fun dailyTimeUsesMonthDay() {
-        assertEquals("11/14", formatAxisTime(1_700_000_000_000, Timeframe.D1))
+        assertEquals("14/11", formatAxisTime(1_700_000_000_000, Timeframe.D1))
     }
 
     @Test

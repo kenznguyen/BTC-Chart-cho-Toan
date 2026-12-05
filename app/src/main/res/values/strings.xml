@@ -1,8 +1,8 @@
 <resources>
     <string name="app_name">BTC Chart</string>
 
-    <string name="chart_symbol_display">BTCUSDT.P</string>
-    <string name="chart_symbol_exchange">BTCUSDT</string>
+    <string name="chart_symbol_display">Perpetual %1$s</string>
+    <string name="chart_symbol_exchange">USDT-M %1$s</string>
 
     <string name="timeframe_m1">1m</string>
     <string name="timeframe_m5">5m</string>
@@ -26,5 +26,4 @@
     <string name="chart_no_data">No data</string>
     <string name="chart_volume">24h Vol %1$s</string>
     <string name="chart_reset">Reset view</string>
-    <string name="chart_not_available">—</string>
 </resources>

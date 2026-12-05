@@ -25,7 +25,10 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.btcchart.R
 import com.example.btcchart.chart.CandlestickChart
+import com.example.btcchart.chart.formatVolume
+import com.example.btcchart.chart.volume24h
 import com.example.btcchart.data.ConnectionState
+import com.example.btcchart.domain.BtcUsdt
 
 /** UI status is a derived label, never a transport state. EMPTY is not a ConnectionState. */
 internal enum class ChartStatus {
@@ -92,6 +95,7 @@ fun ChartScreen(
     } else {
         stringResource(R.string.chart_last_close, closeValue)
     }
+    val volumeText = formatVolume(volume24h(state.candles, System.currentTimeMillis()))
 
     Column(
         modifier = modifier.fillMaxSize().padding(16.dp),
@@ -100,11 +104,11 @@ fun ChartScreen(
         Card(modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(16.dp)) {
                 Text(
-                    text = stringResource(R.string.chart_symbol_display),
+                    text = stringResource(R.string.chart_symbol_display, BtcUsdt.DISPLAY_SYMBOL),
                     style = MaterialTheme.typography.titleLarge,
                 )
                 Text(
-                    text = stringResource(R.string.chart_symbol_exchange),
+                    text = stringResource(R.string.chart_symbol_exchange, BtcUsdt.EXCHANGE_SYMBOL),
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 Text(
@@ -112,7 +116,7 @@ fun ChartScreen(
                     style = MaterialTheme.typography.headlineSmall,
                 )
                 Text(
-                    text = stringResource(R.string.chart_volume, stringResource(R.string.chart_not_available)),
+                    text = stringResource(R.string.chart_volume, volumeText),
                     style = MaterialTheme.typography.bodySmall,
                 )
             }

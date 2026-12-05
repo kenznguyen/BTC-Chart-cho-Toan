@@ -67,6 +67,17 @@ class ChartViewModelTest {
     }
 
     @Test
+    fun resumeWithoutPauseDoesNotRestartCollection() {
+        val vm = viewModel()
+        val before = repository.calls.size
+
+        vm.onResume()
+
+        assertEquals(before, repository.calls.size)
+        assertEquals(ConnectionState.LOADING, vm.uiState.value.connectionState)
+    }
+
+    @Test
     fun observeUsesExchangeSymbolAndHistoryLimit() {
         viewModel()
 

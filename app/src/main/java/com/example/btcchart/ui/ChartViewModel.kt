@@ -38,6 +38,7 @@ class ChartViewModel(
     val chartModelProducer: CartesianChartModelProducer = CartesianChartModelProducer()
 
     private var collectionJob: Job? = null
+    private var paused = false
 
     /**
      * Invalidation token for in-flight collectors. `@Volatile` so a callback already running on
@@ -82,6 +83,7 @@ class ChartViewModel(
 
     @Synchronized
     fun onPause() {
+        paused = true
         generation++
         collectionJob?.cancel()
         collectionJob = null
@@ -96,7 +98,10 @@ class ChartViewModel(
         }
     }
 
+    @Synchronized
     fun onResume() {
+        if (!paused) return
+        paused = false
         retry()
     }
 

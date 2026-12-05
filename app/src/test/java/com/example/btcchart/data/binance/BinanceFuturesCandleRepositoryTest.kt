@@ -163,15 +163,14 @@ class BinanceFuturesCandleRepositoryTest {
         transport.afterOpen = { it.emit(Fixture.ws(closed = false)) }
         val events = withTimeout(3_000) {
             repository(transport).observeCandles(BtcUsdt.EXCHANGE_SYMBOL, Timeframe.M1, 1)
-                .take(5)
+                .take(4)
                 .toList()
         }
 
-        val update = candle(events[3])
+        val update = snapshot(events[3]).single()
         assertFalse(update.isClosed)
         assertEquals("106.0", update.close.toString())
         assertEquals(Fixture.OPEN_TIME, update.openTime)
-        assertEquals(listOf(update), snapshot(events[4]))
     }
 
     @Test
@@ -181,13 +180,14 @@ class BinanceFuturesCandleRepositoryTest {
         transport.afterOpen = { it.emit(Fixture.ws(close = "108")) }
         val events = withTimeout(3_000) {
             repository(transport).observeCandles(BtcUsdt.EXCHANGE_SYMBOL, Timeframe.M1, 1)
-                .take(4)
+                .take(3)
                 .toList()
         }
 
-        val update = candle(events[3])
-        assertTrue(update.isClosed)
-        assertEquals("105.0", update.close.toString())
+        val closed = snapshot(events[1]).single()
+        assertTrue(closed.isClosed)
+        assertEquals("105.0", closed.close.toString())
+        assertEquals(3, events.size) // stale open is dropped: no extra snapshot
         assertEquals(listOf("105.0"), snapshot(events[1]).map { it.close.toString() })
     }
 
@@ -203,14 +203,14 @@ class BinanceFuturesCandleRepositoryTest {
         }
         val events = withTimeout(3_000) {
             repository(transport).observeCandles(BtcUsdt.EXCHANGE_SYMBOL, Timeframe.M1, 1)
-                .take(7)
+                .take(5)
                 .toList()
         }
 
         val finalSnapshot = snapshot(events.last())
         assertEquals(1, finalSnapshot.size)
         assertEquals("107.0", finalSnapshot.single().close.toString())
-        assertEquals(2, events.count { it is CandleStreamEvent.CandleUpdate })
+        assertEquals(0, events.count { it is CandleStreamEvent.CandleUpdate })
     }
 
     @Test
@@ -225,7 +225,7 @@ class BinanceFuturesCandleRepositoryTest {
         }
         val events = withTimeout(3_000) {
             repository(transport).observeCandles(BtcUsdt.EXCHANGE_SYMBOL, Timeframe.M1, 2)
-                .take(7)
+                .take(5)
                 .toList()
         }
 
@@ -402,5 +402,44 @@ class BinanceFuturesCandleRepositoryTest {
         assertEquals(CandleStreamEvent.Connection(ConnectionState.ERROR), events[2])
         assertEquals(1, transport.fetches.size)
         assertTrue(transport.sockets.isEmpty())
+    }
+
+    @Test
+    fun malformedHistoryFailureIsNotReportedAsEmptyData() = runBlocking {
+        val transport = FakeCandleTransport()
+        transport.history += CandleFetchResult.Failure("Malformed history response", retryable = true)
+        transport.history += CandleFetchResult.Success(listOf(Fixture.row()))
+        val events = withTimeout(3_000) {
+            repository(transport).observeCandles(BtcUsdt.EXCHANGE_SYMBOL, Timeframe.M1, 1)
+                .take(5)
+                .toList()
+        }
+
+        assertEquals(CandleStreamEvent.Error("Malformed history response", true), events[1])
+        assertEquals(CandleStreamEvent.Connection(ConnectionState.OFFLINE), events[2])
+        assertEquals(1, snapshot(events[3]).size)
+        assertEquals(CandleStreamEvent.Connection(ConnectionState.CONNECTED), events[4])
+        assertTrue(events.none { it is CandleStreamEvent.Candles && it.candles.isEmpty() })
+    }
+
+    @Test
+    fun repeatedTransientFailuresEventuallyBecomeTerminal() = runBlocking {
+        val transport = FakeCandleTransport()
+        repeat(BinanceFuturesCandleRepository.DEFAULT_MAX_CONSECUTIVE_FAILURES) {
+            transport.history += CandleFetchResult.Failure("still down", retryable = true)
+        }
+        val events = withTimeout(3_000) {
+            repository(transport).observeCandles(BtcUsdt.EXCHANGE_SYMBOL, Timeframe.M1, 1)
+                .take(BinanceFuturesCandleRepository.DEFAULT_MAX_CONSECUTIVE_FAILURES * 2 + 1)
+                .toList()
+        }
+
+        val terminal = events.filterIsInstance<CandleStreamEvent.Error>().last()
+        assertEquals("still down", terminal.message)
+        assertFalse(terminal.retryable)
+        assertEquals(
+            CandleStreamEvent.Connection(ConnectionState.ERROR),
+            events.last(),
+        )
     }
 }
