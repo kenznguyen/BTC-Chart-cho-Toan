@@ -20,7 +20,7 @@ class CandleMarkerFormatterTest {
         val text = formatMarkerValues(
             1.0, 2.0, 0.5, 1.5, 1_700_000_000_000, Timeframe.M5,
         )
-        assertEquals("O 1.00  H 2.00  L 0.50  C 1.50  22:13", text)
+        assertEquals("O 1.00  H 2.00\nL 0.50  C 1.50\n22:13", text)
     }
 
     @Test

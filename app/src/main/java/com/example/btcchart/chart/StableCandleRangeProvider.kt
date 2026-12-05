@@ -21,14 +21,16 @@ internal class StableCandleRangeProvider : CartesianLayerRangeProvider {
 
     @Synchronized
     internal fun adjust(minY: Double, maxY: Double): Pair<Double, Double> {
-        val rawMin = if (minY.isFinite()) minY else 0.0
-        val rawMax = if (maxY.isFinite()) maxY else 1.0
+        val existing = current
+        val rawMin = if (minY.isFinite()) minY else existing?.min ?: 0.0
+        val rawMax = if (maxY.isFinite()) maxY else existing?.max ?: 1.0
         // Vico calls the provider with a zero range while the model is empty/placeholder.
         // Caching that would expand the first real update from zero and squash the candles.
-        if (rawMin == 0.0 && rawMax == 0.0) return -1.0 to 1.0
+        if (rawMin == 0.0 && rawMax == 0.0) {
+            return existing?.let { it.min to it.max } ?: (-1.0 to 1.0)
+        }
         val low = minOf(rawMin, rawMax)
         val high = maxOf(rawMin, rawMax)
-        val existing = current
 
         val next = when {
             existing == null -> {

@@ -5,6 +5,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
@@ -55,9 +57,12 @@ fun CandlestickChart(
     // before the next is submitted, so ordering does not depend on Vico's internal mutex.
     val currentCandles = rememberUpdatedState(candles)
     val rangeProvider = remember { StableCandleRangeProvider() }
+    val lastInterval = remember { mutableStateOf<com.example.btcchart.domain.Timeframe?>(null) }
     LaunchedEffect(chartModelProducer) {
         snapshotFlow { currentCandles.value }.collect { snapshot ->
-            if (snapshot.isEmpty()) rangeProvider.reset()
+            val interval = snapshot.firstOrNull()?.interval
+            if (snapshot.isEmpty() || interval != lastInterval.value) rangeProvider.reset()
+            lastInterval.value = interval
             chartModelProducer.updateCandles(snapshot)
         }
     }
@@ -71,28 +76,35 @@ fun CandlestickChart(
     val bottomAxis = HorizontalAxis.rememberBottom(
         valueFormatter = CartesianValueFormatter { context, value, _ ->
             val extras = context.model.extraStore.getOrNull(CandleChartModel.TimeAxisKey)
-            val openTime = extras?.openTimes?.getOrNull(value.toInt())
+            val openTime = openTimeForX(extras, value)
             if (extras != null && openTime != null) formatAxisTime(openTime, extras.interval) else ""
         },
     )
+    val interval = candles.firstOrNull()?.interval
+    val priceInfo = lastPriceInfo(candles)
+    val decorations = if (priceInfo != null) listOf(rememberLastPriceLine(priceInfo.second)) else emptyList()
     val chart = rememberCartesianChart(
         layer,
         endAxis = endAxis,
         bottomAxis = bottomAxis,
         marker = rememberOhlcMarker(),
-        decorations = listOf(rememberLastPriceLine()),
+        decorations = decorations,
         getXStep = { _, _, _ -> 1.0 },
     )
-    val scrollState = rememberVicoScrollState(
-        scrollEnabled = true,
-        initialScroll = Scroll.Absolute.End,
-        autoScrollCondition = AutoScrollCondition.Never,
-    )
-    val zoomState = rememberVicoZoomState(
-        zoomEnabled = true,
-        initialZoom = Zoom.Content,
-        minZoom = Zoom.Content,
-    )
+    val scrollState = key(interval) {
+        rememberVicoScrollState(
+            scrollEnabled = true,
+            initialScroll = Scroll.Absolute.End,
+            autoScrollCondition = AutoScrollCondition.OnModelGrowth,
+        )
+    }
+    val zoomState = key(interval) {
+        rememberVicoZoomState(
+            zoomEnabled = true,
+            initialZoom = Zoom.Content,
+            minZoom = Zoom.Content,
+        )
+    }
 
     if (!hasCandles(isEmpty, candles)) {
         Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {

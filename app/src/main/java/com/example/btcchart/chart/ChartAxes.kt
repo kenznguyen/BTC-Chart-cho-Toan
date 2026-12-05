@@ -6,6 +6,12 @@ import java.util.Calendar
 import java.util.Locale
 import java.util.TimeZone
 
+/** Maps a Vico x value to the synchronized candle open time, or null when out of range. */
+internal fun openTimeForX(extras: CandleChartModel.TimeAxisExtras?, x: Double): Long? {
+    if (extras == null || x < 0.0 || !x.isFinite()) return null
+    return extras.openTimes.getOrNull(x.toInt())
+}
+
 /** Nhãn trục giá: cố định 2 chữ số, không bao giờ crash với giá không hợp lệ. */
 internal fun formatAxisPrice(value: Double): String =
     if (value.isFinite()) String.format(Locale.US, "%.2f", value) else "--"

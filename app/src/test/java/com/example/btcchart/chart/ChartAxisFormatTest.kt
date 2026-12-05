@@ -28,4 +28,21 @@ class ChartAxisFormatTest {
     fun dailyTimeUsesMonthDay() {
         assertEquals("11/14", formatAxisTime(1_700_000_000_000, Timeframe.D1))
     }
+
+    @Test
+    fun mapsAxisXToOpenTimeSafely() {
+        val extras = CandleChartModel.TimeAxisExtras(
+            openTimes = listOf(1_000L, 2_000L, 3_000L),
+            interval = Timeframe.M1,
+        )
+        assertEquals(1_000L, openTimeForX(extras, 0.0))
+        assertEquals(3_000L, openTimeForX(extras, 2.9))
+        org.junit.Assert.assertNull(openTimeForX(extras, 3.0))
+        org.junit.Assert.assertNull(openTimeForX(extras, -1.0))
+    }
+
+    @Test
+    fun missingExtrasHaveNoOpenTime() {
+        org.junit.Assert.assertNull(openTimeForX(null, 0.0))
+    }
 }

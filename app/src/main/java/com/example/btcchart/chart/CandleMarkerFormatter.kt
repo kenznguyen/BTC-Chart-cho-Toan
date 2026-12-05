@@ -16,9 +16,9 @@ internal fun formatMarkerValues(
     openTimeMs: Long?,
     interval: Timeframe?,
 ): String {
-    val values = "O ${formatAxisPrice(opening)}  H ${formatAxisPrice(high)}  " +
+    val values = "O ${formatAxisPrice(opening)}  H ${formatAxisPrice(high)}\n" +
         "L ${formatAxisPrice(low)}  C ${formatAxisPrice(close)}"
-    val time = if (openTimeMs != null && interval != null) "  ${formatAxisTime(openTimeMs, interval)}" else ""
+    val time = if (openTimeMs != null && interval != null) "\n${formatAxisTime(openTimeMs, interval)}" else ""
     return values + time
 }
 
@@ -26,7 +26,7 @@ internal fun formatMarkerValues(
 @Composable
 internal fun rememberOhlcMarker(): DefaultCartesianMarker =
     rememberDefaultCartesianMarker(
-        label = TextComponent(lineCount = 1),
+        label = TextComponent(lineCount = 3),
         valueFormatter = DefaultCartesianMarker.ValueFormatter { context, targets ->
             val target = targets.firstOrNull() as? CandlestickCartesianLayerMarkerTarget
                 ?: return@ValueFormatter ""
@@ -37,7 +37,7 @@ internal fun rememberOhlcMarker(): DefaultCartesianMarker =
                 high = entry.high,
                 low = entry.low,
                 close = entry.closing,
-                openTimeMs = extras?.openTimes?.getOrNull(entry.x.toInt()),
+                openTimeMs = openTimeForX(extras, entry.x),
                 interval = extras?.interval,
             )
         },

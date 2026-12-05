@@ -39,6 +39,16 @@ class LastPriceLineTest {
         assertEquals(50.0, lastPrice(candles)!!, 0.0)
     }
 
+    @Test
+    fun directionFollowsLastCloseVersusOpen() {
+        val up = lastPriceInfo(listOf(candle(openTime = 1_000, close = 101.0)))!!
+        assertEquals(true, up.second)
+        val down = lastPriceInfo(
+            listOf(candle(openTime = 1_000, close = 99.0).copy(open = 100.0)),
+        )!!
+        assertEquals(false, down.second)
+    }
+
     private fun candle(openTime: Long, close: Double): Candle = Candle(
         symbol = "BTCUSDT",
         interval = Timeframe.M1,
