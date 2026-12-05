@@ -217,3 +217,30 @@ data class Candle(
 3. Verify official Binance docs; integrate public REST history + WebSocket realtime for `BTCUSDT`; test mapping/merge/reconnect with real data manually.
 4. Verify timeframe switching, pan/zoom, latest price, offline/error/retry, Android pause/resume, and no duplicate candles.
 5. Add concrete indicator slice only after user supplies list/parameters; test pure calculations and rendering.
+
+## Task 3 Binance verification (checked 2026-12-05)
+
+Scope: official Binance sources only (`developers.binance.com`, official `binance/*` GitHub repos, live public `fapi.binance.com`). No blogs/StackOverflow. No endpoint implementation in Task 3.
+
+### Sources actually read
+
+- `https://developers.binance.com/docs/derivatives/usds-margined-futures/general-info.md` — official USDⓈ-M Futures General Info raw markdown: REST base `https://fapi.binance.com`; testnet `https://demo-fapi.binance.com`; testnet WS `wss://demo-fstream.binance.com`; all timestamps in **milliseconds**; responses ascending oldest-first; `429` on rate-limit breach; `X-MBX-USED-WEIGHT-(intervalNum)(intervalLetter)` headers; recommendation to prefer WebSocket market data over REST polling.
+- `https://developers.binance.com/en/docs/products/derivatives-trading-usds-futures/websocket-market-streams/Connect.md` — official USDⓈ-M Futures market-stream Connect raw markdown: WS base `wss://fstream.binance.com` (routed `/market` for regular market data; kline streams are market data); `ws` mode `/ws/<streamName>` and `stream` mode `/stream?streams=...`; **stream symbols are lowercase**; combined wrapper `{"stream":...,"data":...}`; connection valid 24 h; server ping every 3 min / pong within 10 min; 10 incoming messages/s per connection; max 1024 streams/connection.
+- `https://developers.binance.com/en/docs/llms.txt` — official docs catalogue: USDⓈ-M Futures REST endpoint `GET /fapi/v1/klines` ("Kline/Candlestick Data") and WS market stream `POST /{symbol}@kline_{interval}` ("Kline/Candlestick Streams") exist in the current docs.
+- `https://raw.githubusercontent.com/binance/binance-spot-api-docs/master/rest-api.md` — official Binance docs repo: Kline/Candlestick data `GET /api/v3/klines`; interval enum includes `1m`, `5m`, `15m`, `1h`, `4h`, `1d` (case-sensitive); `limit` default 500 / max 1000 (Spot); documented 12-field array: `[0]` open time ms, `[1]` open, `[2]` high, `[3]` low, `[4]` close, `[5]` volume, `[6]` close time ms, `[7]` quote volume, `[8]` trades, `[9..11]` taker/ignore; timestamps in ms.
+- `https://raw.githubusercontent.com/binance/binance-spot-api-docs/master/web-socket-streams.md` — official Binance docs repo: stream `<symbol>@kline_<interval>`; payload `e` event type, `E` event time, `s` symbol, `k` object with `k.t` start ms, `k.T` close ms, `k.s` symbol, `k.i` interval, `k.o/k.c/k.h/k.l/k.v` OHLCV strings, `k.x` "Is this kline closed?", plus `n/q/V/Q/B`; `1d` is a supported interval; update speed 2000 ms for non-`1s` intervals.
+- `https://raw.githubusercontent.com/binance/binance-api-postman/master/collections/Binance%20Derivatives%20Trading%20USDS%20Futures%20API.json` — official Postman collection: USDⓈ-M `{{url}}/fapi/v1/klines` with query params `symbol=BTCUSDT`, `interval=1m`, `limit`.
+- `https://raw.githubusercontent.com/binance/binance-futures-connector-java/main/src/test/java/examples/um_futures/market/Klines.java` and `.../websocket/KlineStream.java` — official connector examples: `symbol=BTCUSDT`, `interval=1m`; WS `klineStream("btcusdt", "1h", ...)` (lowercase symbol URL).
+- Live official public endpoint `https://fapi.binance.com/fapi/v1/klines?symbol=BTCUSDT&interval=1d&limit=1` returned HTTP 200 with a 12-element kline array: `[1796428800000,"...","...","...","...","...",1796515199999,...]` — confirms Futures REST array positions/epoch-ms and that `BTCUSDT` + `1d` are valid. Values are only verification evidence; **not** used as app/test fixtures.
+
+### Verified for mapping
+
+- REST kline is a positional 12-element array; open time `Long` ms at index 0, OHLCV numeric strings at 1–5, close time `Long` ms at index 6; extra trailing fields are ignored.
+- WS kline event: `E` is event time and must **not** order candles; candle times are `k.t`/`k.T` epoch ms; `k.s`/`k.i` identify symbol/interval; OHLCV are `k.o/k.h/k.l/k.c/k.v`; `k.x` is the closed flag; interval `1d` maps to app `D1`.
+- Futures REST base `https://fapi.binance.com`; Futures market-data WS base `wss://fstream.binance.com` with lowercase symbol in stream names; 24 h connection lifetime, ping/pong, 10 msg/s, 1024 streams per connection — reconnect/backoff constants are Task 4's concern, no endpoint is coded here.
+- `BTCUSDT.P` is a display alias only; exchange symbol is exactly `BTCUSDT` (Postman + connector + live endpoint).
+
+### UNVERIFIED (explicit)
+
+- The USDⓈ-M Futures prose pages `Kline/Candlestick Data` and `Kline/Candlestick Streams` on `developers.binance.com` returned an anti-bot challenge/SPA shell (no raw `.md` for those routes). Futures-specific wording for REST `limit` maximum/weight and WS field prose were **not read directly**; the mapping relies on the equivalent official Spot docs schema plus the Futures live response. Do not assert a Futures `limit` maximum or weight in code/comments.
+- No reconnect backoff/retry timing numbers were present in the read pages; Task 4 must choose conservative constants and re-check the official reconnect guidance before adding networking.
