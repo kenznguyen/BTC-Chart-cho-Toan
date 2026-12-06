@@ -10,9 +10,8 @@ import org.junit.Test
 
 class ChartViewportTest {
     @Test
-    fun initialRangeShowsLatest500() {
-        assertEquals(0 until 500, initialRange(500))
-        assertEquals(100 until 600, initialRange(600))
+    fun initialRangeShowsLatest80() {
+        assertEquals(420 until 500, initialRange(500))
         assertEquals(0 until 10, initialRange(10))
         assertEquals(IntRange.EMPTY, initialRange(0))
     }
