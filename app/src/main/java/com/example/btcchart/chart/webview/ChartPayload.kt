@@ -35,6 +35,44 @@ private fun StringBuilder.doubles(values: List<Double>) {
     append(']')
 }
 
+/** One continuous box edge pair; [from]/[to] are candle indices. */
+internal data class BoxSegment(
+    val resistance: Boolean,
+    val from: Int,
+    val to: Int,
+    val top: Double,
+    val bottom: Double,
+)
+
+/** Splits per-candle box edges into runs of equal levels, ignoring NaN gaps. */
+internal fun boxSegments(top: List<Double>, bottom: List<Double>, resistance: Boolean): List<BoxSegment> {
+    val result = mutableListOf<BoxSegment>()
+    var start = -1
+    var currentTop = Double.NaN
+    var currentBottom = Double.NaN
+    for (i in top.indices) {
+        val high = top[i]
+        val low = bottom.getOrNull(i) ?: Double.NaN
+        val valid = high.isFinite() && low.isFinite()
+        when {
+            valid && (start < 0 || high != currentTop || low != currentBottom) -> {
+                if (start >= 0) result += BoxSegment(resistance, start, i - 1, currentTop, currentBottom)
+                start = i
+                currentTop = high
+                currentBottom = low
+            }
+            !valid && start >= 0 -> {
+                result += BoxSegment(resistance, start, i - 1, currentTop, currentBottom)
+                start = -1
+            }
+        }
+    }
+    if (start >= 0) {
+        result += BoxSegment(resistance, start, top.lastIndex, currentTop, currentBottom)
+    }
+    return result
+}
+
 private fun barColorCode(candle: LwcCandle, swing: SwingToolResult, index: Int, enabled: Boolean): Int =
     if (enabled) {
         when (swing.barColors.getOrNull(index)) {
@@ -85,6 +123,28 @@ internal fun buildChartPayload(data: ChartPayloadData): String = buildString {
             if (!first) append(',')
             first = false
             append('[').append(i).append(',').append(kind).append(']')
+        }
+    }
+    append("],\"boxes\":[")
+    val segments = boxSegments(data.retests.resistanceTop, data.retests.resistanceBottom, true) +
+        boxSegments(data.retests.supportTop, data.retests.supportBottom, false)
+    segments.sortedBy { it.from }.forEachIndexed { i, box ->
+        if (i > 0) append(',')
+        append('[')
+        append(if (box.resistance) 1 else 0).append(',')
+        append(box.from).append(',').append(box.to).append(',')
+        numbers(listOf(box.top, box.bottom))
+        append(']')
+    }
+    append("],\"labels\":[")
+    var firstLabel = true
+    val indices = data.candles.map { it.time }.withIndex().associate { (i, time) -> time to i }
+    data.retests.alerts.forEach { alert ->
+        val index = indices[alert.openTime]
+        if (index != null) {
+            if (!firstLabel) append(',')
+            firstLabel = false
+            append('[').append(index).append(",2]") // 2 = confirmed retest
         }
     }
     append("],\"lastClose\":")

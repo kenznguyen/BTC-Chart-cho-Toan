@@ -50,6 +50,7 @@ Không phù hợp realtime WebSocket; loại.
 
 ## Chosen how (builder calls)
 
+- Chart host hiện là `WebView` tự dựng (`assets/lwc/` + `chart/webview/`), dùng bản standalone `lightweight-charts 5.2.1`, vì wrapper Android không expose box/primitives. Box vẽ bằng `ISeriesPrimitive` với nền mờ + viền chấm; data gửi qua JSON bridge. `BreaksAndRetests` và service giữ nguyên.
 - `chart/lwc/BreaksAndRetests.kt` port Pine "Breaks and Retests [HG]" (chế độ repaint mặc định "On", dùng close):
   - `RetestConfig(lookback=20, barsSinceBreakout=2, retestValidBars=2)`.
   - `pivotLowAt/pivotHighAt` mô phỏng `ta.pivotlow/high(high|low, bb, bb)` xác nhận sau 20 nến.

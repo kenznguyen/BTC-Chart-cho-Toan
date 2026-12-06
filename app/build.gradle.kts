@@ -18,6 +18,10 @@ android {
     buildTypes {
         release {
             isMinifyEnabled = false
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
             // Signed with the debug key so the release APK installs too; use your own key to publish
             signingConfig = signingConfigs.getByName("debug")
         }
@@ -40,7 +44,6 @@ dependencies {
     implementation(libs.androidx.compose.ui.graphics)
     implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.androidx.compose.material3)
-    implementation(libs.lightweightcharts)
     implementation(libs.okhttp)
     testImplementation(libs.junit)
     debugImplementation(libs.androidx.compose.ui.tooling)

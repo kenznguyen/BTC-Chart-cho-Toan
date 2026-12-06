@@ -6,6 +6,7 @@ import com.example.btcchart.chart.lwc.RetestAnalysis
 import com.example.btcchart.chart.lwc.SidewayAlert
 import com.example.btcchart.chart.lwc.SwingBarColor
 import com.example.btcchart.chart.lwc.SwingToolResult
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -55,5 +56,20 @@ class ChartPayloadTest {
         assertTrue(json.contains("\"markers\":[[1,0]]"))
         assertTrue(json.contains("\"visible\":{\"pac\":true,\"rsi\":false,\"boxes\":true}"))
         assertTrue(json.contains("\"lastClose\":11.0"))
+        assertTrue(json.contains("\"boxes\":[[1,1,1,12.0,11.5],[0,1,1,9.5,9.0]]"))
+        assertTrue(json.contains("\"labels\":[[1,2]]"))
+    }
+
+    @Test
+    fun boxSegmentsSplitOnLevelChangesAndGaps() {
+        val top = listOf(100.0, 100.0, Double.NaN, 110.0, 110.0, 110.0)
+        val bottom = listOf(90.0, 90.0, Double.NaN, 105.0, 105.0, 105.0)
+        assertEquals(
+            listOf(
+                BoxSegment(true, 0, 1, 100.0, 90.0),
+                BoxSegment(true, 3, 5, 110.0, 105.0),
+            ),
+            boxSegments(top, bottom, resistance = true),
+        )
     }
 }
