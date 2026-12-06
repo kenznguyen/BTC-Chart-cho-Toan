@@ -68,13 +68,20 @@ class SidewayAlertService : Service() {
     }
 
     private suspend fun monitor(interval: Timeframe) {
-        var lastAlertTime = 0L
+        var lastAlertTime = -1L
+        var initialized = false
         repository.observeCandles(
             BtcUsdt.EXCHANGE_SYMBOL,
             interval,
             BtcUsdt.historyLimit,
         ).collect { event ->
             if (event !is CandleStreamEvent.Candles || event.candles.isEmpty()) return@collect
+            if (!initialized) {
+                // The first snapshot is history: never notify for ranges that already happened.
+                lastAlertTime = event.candles.maxOf { it.openTime }
+                initialized = true
+                return@collect
+            }
             val alert = analyzeRanges(event.candles).alerts
                 .lastOrNull()
                 ?.takeIf { it.openTime > lastAlertTime }

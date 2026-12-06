@@ -32,7 +32,7 @@ class RangeDetectorTest {
         assertEquals(90.0, result.lower[4], 0.0)
         assertEquals(1, result.alerts.size)
         assertEquals(AlertDirection.UP, result.alerts.single().direction)
-        assertEquals(6L, result.alerts.single().openTime)
+        assertEquals(6000L, result.alerts.single().openTime)
     }
 
     @Test
@@ -117,6 +117,7 @@ class RangeDetectorTest {
         high = high,
         low = low,
         close = close,
+        openTime = index * 1000L,
         pivotHigh = pivotHigh,
         pivotLow = pivotLow,
         pivotBar = index,

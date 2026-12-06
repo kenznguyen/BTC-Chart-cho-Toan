@@ -20,6 +20,7 @@ internal data class RangeBar(
     val high: Double,
     val low: Double,
     val close: Double,
+    val openTime: Long = index.toLong(),
     val pivotHigh: Double? = null,
     val pivotLow: Double? = null,
     val pivotBar: Int = index,
@@ -68,6 +69,7 @@ internal fun analyzeRanges(
             high = candle.high,
             low = candle.low,
             close = candle.close,
+            openTime = candle.openTime,
             pivotHigh = pivotHighAt(candles, index, config.pivotLength),
             pivotLow = pivotLowAt(candles, index, config.pivotLength),
             pivotBar = index - config.pivotLength,
@@ -150,7 +152,7 @@ internal fun runRangeStateMachine(
             when {
                 i - breakoutBar > config.retestWindowBars -> breakoutDirection = null
                 retested -> {
-                    alerts += SidewayAlert(bar.index.toLong(), breakout, close)
+                    alerts += SidewayAlert(bar.openTime, breakout, close)
                     breakoutDirection = null
                 }
                 returnedInside -> breakoutDirection = null
