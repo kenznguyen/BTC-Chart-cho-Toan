@@ -395,17 +395,4 @@ class ChartViewModelTest {
         repository.emit(CandleStreamEvent.CandleUpdate(candle(symbol = "ETHUSDT")))
         assertEquals(listOf(candle()), vm.uiState.value.candles)
     }
-
-    @Test
-    fun chartModelProducerIsSingleStableInstance() {
-        val vm = viewModel()
-        val producer = vm.chartModelProducer
-
-        vm.onTimeframeSelected(Timeframe.M5)
-        vm.retry()
-        vm.onPause()
-        vm.onResume()
-
-        assertSame(producer, vm.chartModelProducer)
-    }
 }

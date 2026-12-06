@@ -9,7 +9,6 @@ import com.example.btcchart.domain.BtcUsdt
 import com.example.btcchart.domain.Candle
 import com.example.btcchart.domain.CandleMerger
 import com.example.btcchart.domain.Timeframe
-import com.patrykandpatrick.vico.compose.cartesian.data.CartesianChartModelProducer
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -20,8 +19,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /**
- * Owns the immutable chart state and the single Vico model producer. Networking stays in the
- * repository; Vico transactions are performed by `CandleChartModel.updateCandles` from the UI.
+ * Owns the immutable chart state. Networking stays in the repository; the chart adapter
+ * (`LwcChart`) renders candle snapshots. No chart-library types live in app state.
  *
  * The dispatcher is injectable only so JVM tests can drive collection synchronously with
  * `Dispatchers.Unconfined` without a `kotlinx-coroutines-test` dependency; production uses IO.
@@ -33,9 +32,6 @@ class ChartViewModel(
 
     private val _uiState = MutableStateFlow(ChartUiState())
     val uiState: StateFlow<ChartUiState> = _uiState.asStateFlow()
-
-    /** Created once and never replaced; safe to hand to the chart host for the whole lifetime. */
-    val chartModelProducer: CartesianChartModelProducer = CartesianChartModelProducer()
 
     private var collectionJob: Job? = null
     private var paused = false
@@ -110,14 +106,7 @@ class ChartViewModel(
         generation++
         collectionJob?.cancel()
         collectionJob = null
-        closeModelProducer()
         super.onCleared()
-    }
-
-    private fun closeModelProducer() {
-        // Vico 3.4.0's CartesianChartModelProducer exposes no close/dispose API and must not be
-        // replaced after creation. onCleared is the explicit end of its lifetime: no further
-        // transactions are submitted because the UI is gone and no new collection is started.
     }
 
     private fun startCollection() {
