@@ -2,8 +2,10 @@ package com.example.btcchart.chart.lwc
 
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.core.view.doOnLayout
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -41,6 +43,7 @@ internal fun LwcChart(
     var bridge by remember { mutableStateOf<LwcBridge?>(null) }
     var readyCount by remember { mutableIntStateOf(0) }
     var webError by remember { mutableStateOf<String?>(null) }
+    var status by remember { mutableStateOf("webview-init") }
 
     val ordered = remember(candles) { orderedCandles(candles) }
     val lwcCandles = remember(ordered) { toLwcCandles(ordered) }
@@ -58,18 +61,28 @@ internal fun LwcChart(
                 WebView(context).apply {
                     this.settings.javaScriptEnabled = true
                     this.settings.domStorageEnabled = false
-                    this.settings.allowFileAccessFromFileURLs = false
+                    this.settings.allowFileAccessFromFileURLs = true
                     this.settings.allowUniversalAccessFromFileURLs = false
                     val channel = LwcBridge(
                         webView = this,
                         onReady = { readyCount++ },
                         onError = { message ->
                             webError = message
+                            status = "js-error: $message"
                             onError(message)
                         },
+                        onStatus = { value -> status = value },
                     )
                     addJavascriptInterface(channel, "AppBridge")
                     webViewClient = object : WebViewClient() {
+                        override fun onPageFinished(view: WebView, url: String) {
+                            status = "page-loaded"
+                            view.doOnLayout {
+                                channel.call("AppResize(${it.width}, ${it.height})")
+                                status = "sized ${it.width}x${it.height}"
+                            }
+                        }
+
                         override fun onReceivedError(
                             view: WebView,
                             request: android.webkit.WebResourceRequest,
@@ -77,6 +90,7 @@ internal fun LwcChart(
                         ) {
                             val message = error.description.toString()
                             webError = message
+                            status = "load-error: $message"
                             onError(message)
                         }
                     }
@@ -84,6 +98,12 @@ internal fun LwcChart(
                     bridge = channel
                 }
             },
+        )
+
+        Text(
+            text = status,
+            style = MaterialTheme.typography.labelSmall,
+            modifier = Modifier.align(Alignment.TopStart),
         )
 
         if (isEmpty || lwcCandles.isEmpty() || webError != null) {

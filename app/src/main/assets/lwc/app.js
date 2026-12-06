@@ -28,6 +28,9 @@
   var priceLine = null;
   var boxPrimitive = null;
   var retestMarkers = null;
+  var pendingSize = null;
+
+  window.AppResize = function (width, height) { resize(width, height); };
 
   function fail(e) {
     AppBridge.error(String((e && e.message) || e));
@@ -135,7 +138,9 @@
   function init() {
     try {
       chart = LightweightCharts.createChart(document.getElementById('chart'), {
-        autoSize: true,
+        width: window.innerWidth,
+        height: window.innerHeight,
+        autoSize: false,
         layout: { textColor: '#1F2937' },
         timeScale: { timeVisible: true, secondsVisible: false }
       });
@@ -183,7 +188,12 @@
       });
       rsiPane.setStretchFactor(0.35);
 
-      window.App = { update: update, setViewport: setViewport };
+      window.App = { update: update, setViewport: setViewport, resize: resize };
+      if (pendingSize) {
+        resize(pendingSize.width, pendingSize.height);
+        pendingSize = null;
+      }
+      AppBridge.status('js-ready');
       AppBridge.ready();
     } catch (e) {
       fail(e);
@@ -261,6 +271,19 @@
           title: ''
         });
       }
+      AppBridge.status('data-ok');
+    } catch (e) {
+      fail(e);
+    }
+  }
+
+  function resize(width, height) {
+    if (!chart) {
+      pendingSize = { width: width, height: height };
+      return;
+    }
+    try {
+      chart.resize(width, height, true);
     } catch (e) {
       fail(e);
     }
