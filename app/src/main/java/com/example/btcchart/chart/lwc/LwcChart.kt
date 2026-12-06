@@ -248,9 +248,14 @@ internal fun LwcChart(
         val sonic = settings.sonicEnabled
         val candlesSeries = series["candles"]
         candlesSeries?.setData(
-            toCandlestickData(lwcCandles, if (sonic) swing.barColors else emptyList()),
+            toCandlestickData(
+                lwcCandles,
+                if (sonic && settings.barColorsEnabled) swing.barColors else emptyList(),
+            ),
         )
-        candlesSeries?.setMarkers(if (sonic) toMarkers(lwcCandles, swing) else emptyList())
+        candlesSeries?.setMarkers(
+            if (sonic && settings.markersEnabled) toMarkers(lwcCandles, swing) else emptyList(),
+        )
         fun update(name: String, values: List<Double>, visible: Boolean) {
             val target = series[name] ?: return
             target.setData(toLineData(lwcCandles, values))
