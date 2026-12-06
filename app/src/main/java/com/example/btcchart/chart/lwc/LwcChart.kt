@@ -1,5 +1,7 @@
 package com.example.btcchart.chart.lwc
 
+import android.content.Context
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.core.view.doOnLayout
@@ -17,6 +19,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.viewinterop.AndroidView
 import com.example.btcchart.R
@@ -24,6 +27,49 @@ import com.example.btcchart.chart.webview.ChartPayloadData
 import com.example.btcchart.chart.webview.LwcBridge
 import com.example.btcchart.chart.webview.buildChartPayload
 import com.example.btcchart.domain.Candle
+
+internal data class ChartHost(val webView: WebView, val bridge: LwcBridge)
+
+private fun createChartHost(
+    context: Context,
+    onReady: () -> Unit,
+    onError: (String) -> Unit,
+    onStatus: (String) -> Unit,
+): ChartHost {
+    lateinit var bridge: LwcBridge
+    val webView = WebView(context).apply {
+        settings.javaScriptEnabled = true
+        settings.domStorageEnabled = false
+        settings.allowFileAccessFromFileURLs = true
+        settings.allowUniversalAccessFromFileURLs = false
+        bridge = LwcBridge(this, onReady, onError, onStatus)
+        addJavascriptInterface(bridge, "AppBridge")
+        webViewClient = object : WebViewClient() {
+            override fun onPageFinished(view: WebView, url: String) {
+                onStatus("page-loaded")
+                view.doOnLayout {
+                    bridge.call("AppResize(${it.width}, ${it.height})")
+                    onStatus("sized ${it.width}x${it.height}")
+                }
+            }
+
+            override fun onReceivedError(
+                view: WebView,
+                request: android.webkit.WebResourceRequest,
+                error: android.webkit.WebResourceError,
+            ) {
+                onError(error.description.toString())
+            }
+
+            override fun onRenderProcessGone(view: WebView?, detail: RenderProcessGoneDetail?): Boolean {
+                onError("render process gone")
+                return true
+            }
+        }
+    }
+    onStatus("webview-created")
+    return ChartHost(webView, bridge)
+}
 
 /**
  * Hosts TradingView Lightweight Charts in a WebView so box primitives can be drawn.
@@ -40,10 +86,22 @@ internal fun LwcChart(
     settings: IndicatorSettings = IndicatorSettings.Default,
     onError: (String) -> Unit = {},
 ) {
-    var bridge by remember { mutableStateOf<LwcBridge?>(null) }
+    val context = LocalContext.current
     var readyCount by remember { mutableIntStateOf(0) }
     var webError by remember { mutableStateOf<String?>(null) }
     var status by remember { mutableStateOf("webview-init") }
+    val host = remember {
+        createChartHost(
+            context = context,
+            onReady = { readyCount++ },
+            onError = { message ->
+                webError = message
+                status = "js-error: $message"
+                onError(message)
+            },
+            onStatus = { value -> status = value },
+        )
+    }
 
     val ordered = remember(candles) { orderedCandles(candles) }
     val lwcCandles = remember(ordered) { toLwcCandles(ordered) }
@@ -57,47 +115,7 @@ internal fun LwcChart(
     Box(modifier) {
         AndroidView(
             modifier = Modifier.fillMaxSize(),
-            factory = { context ->
-                WebView(context).apply {
-                    this.settings.javaScriptEnabled = true
-                    this.settings.domStorageEnabled = false
-                    this.settings.allowFileAccessFromFileURLs = true
-                    this.settings.allowUniversalAccessFromFileURLs = false
-                    val channel = LwcBridge(
-                        webView = this,
-                        onReady = { readyCount++ },
-                        onError = { message ->
-                            webError = message
-                            status = "js-error: $message"
-                            onError(message)
-                        },
-                        onStatus = { value -> status = value },
-                    )
-                    addJavascriptInterface(channel, "AppBridge")
-                    webViewClient = object : WebViewClient() {
-                        override fun onPageFinished(view: WebView, url: String) {
-                            status = "page-loaded"
-                            view.doOnLayout {
-                                channel.call("AppResize(${it.width}, ${it.height})")
-                                status = "sized ${it.width}x${it.height}"
-                            }
-                        }
-
-                        override fun onReceivedError(
-                            view: WebView,
-                            request: android.webkit.WebResourceRequest,
-                            error: android.webkit.WebResourceError,
-                        ) {
-                            val message = error.description.toString()
-                            webError = message
-                            status = "load-error: $message"
-                            onError(message)
-                        }
-                    }
-                    loadUrl("file:///android_asset/lwc/index.html")
-                    bridge = channel
-                }
-            },
+            factory = { host.webView },
         )
 
         Text(
@@ -115,9 +133,12 @@ internal fun LwcChart(
         }
     }
 
-    DisposableEffect(bridge) {
-        val current = bridge
-        onDispose { current?.destroy() }
+    DisposableEffect(host) {
+        onDispose { host.webView.destroy() }
+    }
+
+    LaunchedEffect(host) {
+        host.webView.loadUrl("file:///android_asset/lwc/index.html")
     }
 
     LaunchedEffect(readyCount, ordered, settings) {
@@ -136,7 +157,7 @@ internal fun LwcChart(
                 lastClose = lastClose,
             ),
         )
-        bridge?.call("App.update($payload)")
+        host.bridge.call("App.update($payload)")
     }
 
     // Default and Reset viewport: latest 80 candles, still pannable back through all data.
@@ -144,7 +165,7 @@ internal fun LwcChart(
         if (readyCount == 0) return@LaunchedEffect
         val range = initialRange(lwcCandles.size)
         if (!range.isEmpty()) {
-            bridge?.call("App.setViewport(${range.first}, ${range.last + 1})")
+            host.bridge.call("App.setViewport(${range.first}, ${range.last + 1})")
         }
     }
 }
