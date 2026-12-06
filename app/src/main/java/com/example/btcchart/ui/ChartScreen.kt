@@ -3,13 +3,13 @@ package com.example.btcchart.ui
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
@@ -17,6 +17,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.platform.LocalUriHandler
@@ -45,7 +46,7 @@ internal enum class ChartStatus {
 /**
  * Pure, testable status mapping. "No candles" never renders a false CONNECTED; it renders EMPTY
  * once a load finishes. Reconnecting/offline/error keep their own label whether or not stale
- * candles are present — staleness is shown separately by the status bar.
+ * candles are present.
  */
 internal fun statusLabel(connectionState: ConnectionState, hasCandles: Boolean): ChartStatus =
     when (connectionState) {
@@ -56,7 +57,10 @@ internal fun statusLabel(connectionState: ConnectionState, hasCandles: Boolean):
         ConnectionState.ERROR -> ChartStatus.ERROR
     }
 
-/** Stateless chart screen. All state comes from [viewModel]; no networking or producer creation. */
+/**
+ * Full-bleed chart screen: thin toolbar, timeframe row, chart filling the rest, thin footer.
+ * Stateless apart from the local Reset token; all app state comes from [viewModel].
+ */
 @Composable
 fun ChartScreen(
     viewModel: ChartViewModel,
@@ -78,10 +82,8 @@ fun ChartScreen(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    // Task 5 keeps connectionState=LOADING with loading=false when the first history response
-    // is empty. Normalize a finished, data-less load to "connected, no candles" so the pure
-    // mapping can derive EMPTY instead of showing an endless LOADING. No false CONNECTED is
-    // displayed: statusLabel returns EMPTY for this case.
+    // A finished, data-less load is normalized to "connected, no candles" so the pure mapping
+    // derives EMPTY instead of an endless LOADING; statusLabel never shows a false CONNECTED.
     val statusConnectionState = when {
         state.loading -> ConnectionState.LOADING
         state.candles.isEmpty() && state.connectionState == ConnectionState.LOADING ->
@@ -98,77 +100,84 @@ fun ChartScreen(
         stringResource(R.string.chart_last_close, closeValue)
     }
     val volumeText = formatVolume(volume24h(state.candles, System.currentTimeMillis()))
+    val status = statusLabel(statusConnectionState, state.candles.isNotEmpty())
+    val uriHandler = LocalUriHandler.current
 
-    Column(
-        modifier = modifier.fillMaxSize().padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Card(modifier = Modifier.fillMaxWidth()) {
-            Column(modifier = Modifier.padding(16.dp)) {
-                Text(
-                    text = stringResource(R.string.chart_symbol_display, BtcUsdt.DISPLAY_SYMBOL),
-                    style = MaterialTheme.typography.titleLarge,
-                )
-                Text(
-                    text = stringResource(R.string.chart_symbol_exchange, BtcUsdt.EXCHANGE_SYMBOL),
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-                Text(
-                    text = closeText,
-                    style = MaterialTheme.typography.headlineSmall,
-                )
-                Text(
-                    text = stringResource(R.string.chart_volume, volumeText),
-                    style = MaterialTheme.typography.bodySmall,
-                )
-            }
-        }
-
-        Card(modifier = Modifier.fillMaxWidth()) {
-            Column(modifier = Modifier.padding(horizontal = 8.dp, vertical = 12.dp)) {
-                Text(
-                    text = stringResource(state.selectedTimeframe.displayLabelRes()),
-                    style = MaterialTheme.typography.labelLarge,
-                )
-                TimeframeSelector(
-                    selected = state.selectedTimeframe,
-                    onSelect = viewModel::onTimeframeSelected,
-                )
-            }
-        }
-
-        Card(modifier = Modifier.fillMaxWidth().weight(1f)) {
-            LwcChart(
-                modifier = Modifier.fillMaxWidth(),
-                isLoading = state.loading,
-                isEmpty = state.candles.isEmpty(),
-                candles = state.candles,
-                resetRequest = resetRequest,
+    Column(modifier = modifier.fillMaxSize()) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.chart_symbol_display, BtcUsdt.DISPLAY_SYMBOL),
+                style = MaterialTheme.typography.titleSmall,
             )
+            Text(text = closeText, style = MaterialTheme.typography.titleMedium)
+            Text(
+                text = stringResource(R.string.chart_volume, volumeText),
+                style = MaterialTheme.typography.labelSmall,
+            )
+            if (status == ChartStatus.ERROR || status == ChartStatus.OFFLINE ||
+                status == ChartStatus.RECONNECTING
+            ) {
+                TextButton(onClick = viewModel::retry) {
+                    Text(stringResource(R.string.chart_retry))
+                }
+            }
         }
 
-        Card(modifier = Modifier.fillMaxWidth()) {
-            Column(modifier = Modifier.padding(12.dp)) {
-                ChartStatusBar(
-                    connectionState = statusConnectionState,
-                    hasCandles = state.candles.isNotEmpty(),
-                    lastUpdateAt = state.lastUpdateAt,
-                    onRetry = viewModel::retry,
-                )
-                if (state.candles.isNotEmpty()) {
-                    Button(onClick = { resetRequest += 1 }) {
-                        Text(stringResource(R.string.chart_reset))
-                    }
+        TimeframeSelector(
+            selected = state.selectedTimeframe,
+            onSelect = viewModel::onTimeframeSelected,
+            modifier = Modifier.padding(horizontal = 12.dp),
+        )
+
+        LwcChart(
+            modifier = Modifier.fillMaxWidth().weight(1f),
+            isLoading = state.loading,
+            isEmpty = state.candles.isEmpty(),
+            candles = state.candles,
+            resetRequest = resetRequest,
+        )
+
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = stringResource(state.selectedTimeframe.displayLabelRes()),
+                style = MaterialTheme.typography.labelSmall,
+            )
+            Text(
+                text = stringResource(statusLabelRes(status)),
+                style = MaterialTheme.typography.labelSmall,
+            )
+            state.lastUpdateAt?.let {
+                Text(text = "•", style = MaterialTheme.typography.labelSmall)
+            }
+            Text(
+                text = stringResource(R.string.chart_attribution),
+                style = MaterialTheme.typography.labelSmall,
+                modifier = Modifier.clickable {
+                    uriHandler.openUri("https://www.tradingview.com/")
+                },
+            )
+            if (state.candles.isNotEmpty()) {
+                TextButton(onClick = { resetRequest += 1 }) {
+                    Text(stringResource(R.string.chart_reset))
                 }
-                val uriHandler = LocalUriHandler.current
-                Text(
-                    text = stringResource(R.string.chart_attribution),
-                    style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.clickable {
-                        uriHandler.openUri("https://www.tradingview.com/")
-                    },
-                )
             }
         }
     }
+}
+
+private fun statusLabelRes(status: ChartStatus): Int = when (status) {
+    ChartStatus.LOADING -> R.string.chart_status_loading
+    ChartStatus.CONNECTED -> R.string.chart_status_connected
+    ChartStatus.RECONNECTING -> R.string.chart_status_reconnecting
+    ChartStatus.OFFLINE -> R.string.chart_status_offline
+    ChartStatus.ERROR -> R.string.chart_status_error
+    ChartStatus.EMPTY -> R.string.chart_status_empty
 }
