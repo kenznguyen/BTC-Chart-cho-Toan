@@ -116,10 +116,12 @@ internal fun analyzeSidewayZone(
             touchesBothEdges(window, boxHigh, boxLow, tolerance, config.minTouches)
 
         if (isSideway) {
-            zoneHigh = boxHigh
-            zoneLow = boxLow
-            upper[i] = boxHigh
-            lower[i] = boxLow
+            if (!zoneHigh.isFinite()) {
+                zoneHigh = boxHigh
+                zoneLow = boxLow
+            }
+            upper[i] = zoneHigh
+            lower[i] = zoneLow
         }
         if (!zoneHigh.isFinite()) continue
 

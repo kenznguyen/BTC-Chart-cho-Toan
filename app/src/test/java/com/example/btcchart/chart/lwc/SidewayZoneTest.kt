@@ -82,6 +82,33 @@ class SidewayZoneTest {
         assertTrue(result.alerts.isEmpty())
     }
 
+    @Test
+    fun zoneBoundariesAreFrozenAfterStart() {
+        val candles = flat(25) +
+            (25..30).map { c(it.toLong(), open = 100.0, high = 100.8, low = 99.2, close = 100.0) }
+        val result = analyzeSidewayZone(candles, config)
+        assertEquals(101.0, result.upper[30], 0.0)
+        assertEquals(99.0, result.lower[30], 0.0)
+    }
+
+    @Test
+    fun newZoneStartsAfterPreviousAlert() {
+        val candles = flat(25) + breakout(volume = 4.0) + retest(volume = 0.5) + flat(30)
+        val result = analyzeSidewayZone(candles, config)
+        assertTrue(finiteRuns(result.upper) >= 2)
+    }
+
+    private fun finiteRuns(values: List<Double>): Int {
+        var runs = 0
+        var inside = false
+        values.forEach { value ->
+            val finite = value.isFinite()
+            if (finite && !inside) runs++
+            inside = finite
+        }
+        return runs
+    }
+
     private fun flat(count: Int): List<Candle> = (0 until count).map {
         c(it.toLong(), open = 100.0, high = 101.0, low = 99.0, close = 100.0)
     }

@@ -3,7 +3,7 @@ package com.example.btcchart.chart.lwc
 import com.example.btcchart.domain.Candle
 
 /** Default/Reset view shows the latest [DEFAULT_VISIBLE] candles (or all when fewer). */
-internal const val DEFAULT_VISIBLE = 80
+internal const val DEFAULT_VISIBLE = 500
 
 internal fun initialRange(total: Int): IntRange {
     if (total <= 0) return IntRange.EMPTY
