@@ -8,7 +8,7 @@ import android.os.Build
 import android.os.IBinder
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
-import com.example.btcchart.chart.lwc.analyzeSidewayZone
+import com.example.btcchart.chart.lwc.analyzeBreaksAndRetests
 import com.example.btcchart.data.CandleStreamEvent
 import com.example.btcchart.data.binance.BinanceFuturesCandleRepository
 import com.example.btcchart.domain.BtcUsdt
@@ -24,9 +24,9 @@ import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
 
 /**
- * Keeps the Binance stream and the sideway-retest detector alive in the background.
+ * Keeps the Binance stream and the break/retest detector alive in the background.
  * The service is independent of the Activity/ViewModel so it survives when the UI goes away.
- * Alerts monitor BTCUSDT on 1m for responsiveness, regardless of the chart timeframe.
+ * It monitors the chart timeframe passed by the UI (M1 when the OS restarts it without an Intent).
  */
 class SidewayAlertService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -82,7 +82,7 @@ class SidewayAlertService : Service() {
                 initialized = true
                 return@collect
             }
-            val alert = analyzeSidewayZone(event.candles).alerts
+            val alert = analyzeBreaksAndRetests(event.candles).alerts
                 .lastOrNull()
                 ?.takeIf { it.openTime > lastAlertTime }
                 ?: return@collect

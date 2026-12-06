@@ -36,11 +36,11 @@
     <string name="indicator_bar_colors">Bar colors</string>
     <string name="indicator_rsi_length">RSI length</string>
     <string name="indicator_apply">Apply</string>
-    <string name="indicator_alert">Sideway retest alert</string>
-    <string name="alert_channel_monitor">Sideway monitor</string>
-    <string name="alert_channel">Sideway alerts</string>
+    <string name="indicator_alert">Retest alert</string>
+    <string name="alert_channel_monitor">Retest monitor</string>
+    <string name="alert_channel">Retest alerts</string>
     <string name="alert_monitor_title">Watching BTCUSDT.P</string>
-    <string name="alert_monitor_text">Sideway breakout/retest alerts are on</string>
+    <string name="alert_monitor_text">Confirmed retest alerts are on</string>
     <string name="alert_title">BTCUSDT.P retest</string>
     <string name="alert_text">%1$s retest at %2$s</string>
     <string name="alert_direction_up">Upside</string>

@@ -126,7 +126,8 @@ private fun ChartsView.applyDefaultRange(total: Int) {
 
 /**
  * Hosts TradingView Lightweight Charts with candlesticks, Swing Tool overlays (PAC ×3, signal
- * EMA), Swing Tool buy/sell markers and bar colors, plus a Wilder RSI pane. The library owns
+ * EMA), Swing Tool buy/sell markers and bar colors, pivot break/retest box edges, and a Wilder
+ * RSI pane. The library owns
  * crosshair, tooltip, axes, pan and pinch. WebView bridge errors are surfaced, never allowed to
  * crash the main thread. [resetRequest] is an incrementing token: any change resets to latest 80.
  */
@@ -153,7 +154,7 @@ internal fun LwcChart(
         swingTool(ordered, settings.pacLength, settings.signalLength)
     }
     val rsi = remember(ordered, settings.rsiLength) { rsiSeries(ordered, settings.rsiLength) }
-    val sideway = remember(ordered) { analyzeSidewayZone(ordered) }
+    val retests = remember(ordered) { analyzeBreaksAndRetests(ordered) }
     val lastClose = remember(lwcCandles) { lwcCandles.lastOrNull()?.close }
 
     Box(modifier) {
@@ -207,8 +208,10 @@ internal fun LwcChart(
                                 line("pacClose", PAC)
                                 line("pacHigh", PAC)
                                 line("signal", SIGNAL)
-                                line("zoneUpper", ZONE)
-                                line("zoneLower", ZONE)
+                                line("resTop", ZONE)
+                                line("resBottom", ZONE)
+                                line("supTop", ZONE)
+                                line("supBottom", ZONE)
                                 api.addPane(preserveEmptyPane = true) { pane ->
                                     rsiPane = pane
                                     pane.setStretchFactor(0.35f)
@@ -269,8 +272,10 @@ internal fun LwcChart(
         update("pacClose", swing.pacClose, sonic)
         update("pacHigh", swing.pacHigh, sonic)
         update("signal", swing.signalMA, sonic)
-        update("zoneUpper", sideway.upper, settings.alertEnabled)
-        update("zoneLower", sideway.lower, settings.alertEnabled)
+        update("resTop", retests.resistanceTop, settings.alertEnabled)
+        update("resBottom", retests.resistanceBottom, settings.alertEnabled)
+        update("supTop", retests.supportTop, settings.alertEnabled)
+        update("supBottom", retests.supportBottom, settings.alertEnabled)
         update("rsi", rsi, settings.rsiEnabled)
         rsiPane?.setStretchFactor(if (settings.rsiEnabled) 0.35f else 0f)
     }

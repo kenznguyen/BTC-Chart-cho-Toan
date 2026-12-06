@@ -4,7 +4,7 @@ Status: proposed (branch `feature/sideway-alert`, base `feature/indicators`)
 
 ## Intent and why
 
-Người dùng muốn được cảnh báo khi giá thoát khỏi vùng sideway rồi retest lại biên band. Vùng sideway lấy từ Swing Tool: PAC band `EMA(low,34)..EMA(high,34)`.
+Người dùng muốn được cảnh báo khi giá phá một vùng giá rồi retest lại biên vừa phá. Logic hiện tại là port của Pine "Breaks and Retests [HG]" (HoanGhetti), thay cho PAC band và các detector tự viết trước đó (đã supersede).
 
 ## Goals
 
@@ -50,14 +50,14 @@ Không phù hợp realtime WebSocket; loại.
 
 ## Chosen how (builder calls)
 
-- `chart/lwc/SidewayZone.kt` logic tự viết theo đặc tả (không dùng Range Detector NJ):
-  - `SidewayZoneConfig(boxBars=20, atrLength=14, atrFactor=2.5, touchToleranceAtr=0.1, minTouches=2, volumeSmaLength=20, breakoutVolumeMultiple=1.5, breakoutBodyRatio=0.6, maxRetestBars=8, retestZoneAtr=0.2, retestHoldAtr=0.1)`.
-  - Box từ `boxBars` nến **trước** nến hiện tại: `Box_High=max(High)`, `Box_Low=min(Low)`.
-  - Sideway khi `(Box_High-Box_Low) <= atrFactor*ATR(14)` và có >=2 lần chạm mỗi biên (tolerance `0.1*ATR`).
-  - Breakout: close ngoài box, `|Close-Open| > 0.6*(High-Low)`, `Volume > 1.5*SMA(Volume,20)`.
-  - Retest trong 8 nến: `Low <= Box_High + 0.2*ATR` (up) và `Close > Box_High - 0.1*ATR` (down đối xứng), trigger nến từ chối (râu dài / engulfing), volume retest < volume breakout.
-  - Reset khi mất cấu trúc (close xuyên qua biên đối diện) hoặc hết cửa sổ.
-  - `SidewayZoneAnalysis(upper, lower, alerts)` để vẽ box và cảnh báo.
+- `chart/lwc/BreaksAndRetests.kt` port Pine "Breaks and Retests [HG]" (chế độ repaint mặc định "On", dùng close):
+  - `RetestConfig(lookback=20, barsSinceBreakout=2, retestValidBars=2)`.
+  - `pivotLowAt/pivotHighAt` mô phỏng `ta.pivotlow/high(high|low, bb, bb)` xác nhận sau 20 nến.
+  - Pivot low mở box support `[pivot low, min(low kế cận)]`; pivot high mở box kháng cự `[max(high kế cận), pivot high]`. Pivot mới đóng box cũ tại nến pivot.
+  - Breakout: close cắt xuống đáy box support hoặc cắt lên đỉnh box kháng cự (`ta.crossunder/crossover(close, ...)`).
+  - Sau breakout > 2 nến: xét `s1..s4/r1..r4` để có potential retest; trong tối đa 2 nến, close phải vượt lại low/high tại nến potential (`retValue`) → retest xác nhận. Re-arm khi giá retest sâu hơn; reset state khi có pivot mới; mỗi event chỉ 1 retest.
+  - **Chỉ alert retest xác nhận** (`sRetValid/rRetValid`); không alert breakout, potential retest hay pivot mới.
+  - `RetestAnalysis(resistanceTop, resistanceBottom, supportTop, supportBottom, alerts)` để vẽ 4 biên box và cảnh báo.
 - Alert retest dùng `SidewayAlert(openTime, direction, price)`; service dedupe theo `openTime` và bỏ qua snapshot lịch sử đầu tiên.
 - Service độc lập, không phụ thuộc Activity/ViewModel: tự tạo `OkHttpClient` (ping) + `BinanceFuturesCandleRepository`, collect timeframe được truyền từ UI (mặc định M1 khi OS restart mất Intent).
 - `SidewayAlertService : Service`, `ServiceCompat.startForeground(..., FOREGROUND_SERVICE_TYPE_DATA_SYNC)`, channel giám sát `IMPORTANCE_LOW`, channel cảnh báo `IMPORTANCE_HIGH`.
