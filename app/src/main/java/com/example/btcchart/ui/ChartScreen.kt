@@ -22,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -110,13 +111,23 @@ fun ChartScreen(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(
-                text = stringResource(R.string.chart_symbol_display, BtcUsdt.DISPLAY_SYMBOL),
+                text = stringResource(R.string.chart_symbol_short, BtcUsdt.DISPLAY_SYMBOL),
                 style = MaterialTheme.typography.titleSmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
             )
-            Text(text = closeText, style = MaterialTheme.typography.titleMedium)
+            Text(
+                text = closeText,
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
             Text(
                 text = stringResource(R.string.chart_volume, volumeText),
                 style = MaterialTheme.typography.labelSmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
             if (status == ChartStatus.ERROR || status == ChartStatus.OFFLINE ||
                 status == ChartStatus.RECONNECTING
@@ -154,13 +165,12 @@ fun ChartScreen(
                 text = stringResource(statusLabelRes(status)),
                 style = MaterialTheme.typography.labelSmall,
             )
-            state.lastUpdateAt?.let {
-                Text(text = "•", style = MaterialTheme.typography.labelSmall)
-            }
             Text(
                 text = stringResource(R.string.chart_attribution),
                 style = MaterialTheme.typography.labelSmall,
-                modifier = Modifier.clickable {
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f).clickable {
                     uriHandler.openUri("https://www.tradingview.com/")
                 },
             )

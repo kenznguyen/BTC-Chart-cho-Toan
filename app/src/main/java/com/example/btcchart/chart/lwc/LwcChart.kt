@@ -22,6 +22,7 @@ import com.tradingview.lightweightcharts.api.options.models.candlestickSeriesOpt
 import com.tradingview.lightweightcharts.api.options.models.chartOptions
 import com.tradingview.lightweightcharts.api.options.models.layoutOptions
 import com.tradingview.lightweightcharts.api.options.models.priceLineOptions
+import com.tradingview.lightweightcharts.api.options.models.timeScaleOptions
 import com.tradingview.lightweightcharts.api.series.common.PriceLine
 import com.tradingview.lightweightcharts.api.series.models.CandlestickData
 import com.tradingview.lightweightcharts.api.series.models.LogicalRange
@@ -93,8 +94,13 @@ fun LwcChart(
                             is ChartsView.State.Ready -> {
                                 api.applyOptions(
                                     chartOptions {
+                                        autoSize = true
                                         layout = layoutOptions {
                                             textColor = 0xFF1F2937.toInt().toIntColor()
+                                        }
+                                        timeScale = timeScaleOptions {
+                                            timeVisible = true
+                                            secondsVisible = false
                                         }
                                     },
                                 )
@@ -103,6 +109,7 @@ fun LwcChart(
                                         upColor = UP
                                         downColor = DOWN
                                         priceLineVisible = false
+                                        lastValueVisible = false
                                     },
                                 ) { created ->
                                     series = created
