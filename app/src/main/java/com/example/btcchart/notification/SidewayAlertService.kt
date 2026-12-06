@@ -8,7 +8,7 @@ import android.os.Build
 import android.os.IBinder
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
-import com.example.btcchart.chart.lwc.analyzeRanges
+import com.example.btcchart.chart.lwc.analyzeSidewayZone
 import com.example.btcchart.data.CandleStreamEvent
 import com.example.btcchart.data.binance.BinanceFuturesCandleRepository
 import com.example.btcchart.domain.BtcUsdt
@@ -82,7 +82,7 @@ class SidewayAlertService : Service() {
                 initialized = true
                 return@collect
             }
-            val alert = analyzeRanges(event.candles).alerts
+            val alert = analyzeSidewayZone(event.candles).alerts
                 .lastOrNull()
                 ?.takeIf { it.openTime > lastAlertTime }
                 ?: return@collect

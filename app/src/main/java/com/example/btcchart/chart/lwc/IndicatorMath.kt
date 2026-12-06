@@ -47,6 +47,37 @@ internal object IndicatorMath {
             values.subList(from, i + 1).min()
         }
 
+    fun sma(values: List<Double>, length: Int): List<Double> =
+        values.indices.map { i ->
+            if (length <= 0 || i < length - 1) Double.NaN
+            else values.subList(i - length + 1, i + 1).average()
+        }
+
+    fun trueRange(candles: List<Candle>): List<Double> =
+        candles.indices.map { i ->
+            val candle = candles[i]
+            val prevClose = if (i > 0) candles[i - 1].close else candle.close
+            maxOf(
+                candle.high - candle.low,
+                kotlin.math.abs(candle.high - prevClose),
+                kotlin.math.abs(candle.low - prevClose),
+            )
+        }
+
+    /** Wilder ATR; NaN until the first [length] true ranges are available. */
+    fun atr(candles: List<Candle>, length: Int = 14): List<Double> {
+        val tr = trueRange(candles)
+        if (length <= 0 || tr.size < length) return List(tr.size) { Double.NaN }
+        val out = MutableList(tr.size) { Double.NaN }
+        var prev = tr.take(length).average()
+        out[length - 1] = prev
+        for (i in length until tr.size) {
+            prev = (prev * (length - 1) + tr[i]) / length
+            out[i] = prev
+        }
+        return out
+    }
+
     /** Wilder RSI; NaN until the first [length] deltas are available. */
     fun rsi(values: List<Double>, length: Int = 14): List<Double> {
         if (values.size <= length || length <= 0) return List(values.size) { Double.NaN }
