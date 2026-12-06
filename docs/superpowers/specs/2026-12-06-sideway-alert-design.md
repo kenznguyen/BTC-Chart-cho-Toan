@@ -50,9 +50,15 @@ Không phù hợp realtime WebSocket; loại.
 
 ## Chosen how (builder calls)
 
-- Service độc lập, không phụ thuộc Activity/ViewModel: tự tạo `OkHttpClient` (ping) + `BinanceFuturesCandleRepository`, collect `BTCUSDT` `M1`, tính Swing Tool, chạy detector, post alert.
+- `chart/lwc/RangeDetector.kt` port nguyên state machine Pine “Range Detector [NJ]”:
+  - `RangeConfig(toleranceRatio=0.22, firstConfirmation=0.70, secondConfirmation=0.50, confirmationBars=75, pivotLength=7, retestWindowBars=20, retestToleranceRatio=0.001)`.
+  - `pivotHighAt/pivotLowAt` tái hiện `ta.pivothigh/low(..., len, len)`.
+  - `RangeBar` + `runRangeStateMachine` port ứng viên pivot, xác nhận 70/50, timeout 75, invalidation 22%, vẽ band + tolerance lines.
+  - `analyzeRanges(candles, config)` dựng bar có pivot rồi chạy state machine.
+- Alert retest: khi range đã xác nhận bị invalidate (close vượt tolerance), chờ tối đa 20 nến để giá quay lại chạm biên range đã phá mà vẫn giữ ngoài; một alert; reset khi quay vào trong hoặc hết hạn.
+- Service độc lập, không phụ thuộc Activity/ViewModel: tự tạo `OkHttpClient` (ping) + `BinanceFuturesCandleRepository`, collect timeframe được truyền từ UI (mặc định M1 khi OS restart mất Intent), tính range, post alert.
 - `SidewayAlertService : Service`, `onStartCommand` `startForeground` bằng `ServiceCompat.startForeground(..., FOREGROUND_SERVICE_TYPE_DATA_SYNC)`, channel giám sát `IMPORTANCE_LOW`, channel cảnh báo `IMPORTANCE_HIGH`.
-- UI toggle `alertEnabled` chỉ bật khi `POST_NOTIFICATIONS` được cấp; bật → `startForegroundService`, tắt → `stopService`. Mọi chuỗi trong `strings.xml`.
+- UI toggle `alertEnabled` chỉ bật khi `POST_NOTIFICATIONS` được cấp; bật → `startForegroundService`, tắt → `stopService`; đổi timeframe → restart service với timeframe mới. Mọi chuỗi trong `strings.xml`.
 - Manifest: `POST_NOTIFICATIONS`, `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_DATA_SYNC`; service `android:foregroundServiceType="dataSync"`, `android:exported="false"`.
 
 - `chart/lwc/SidewayAlert.kt` thuần:

@@ -153,7 +153,7 @@ internal fun LwcChart(
         swingTool(ordered, settings.pacLength, settings.signalLength)
     }
     val rsi = remember(ordered, settings.rsiLength) { rsiSeries(ordered, settings.rsiLength) }
-    val sideway = remember(ordered) { analyzeSideway(ordered) }
+    val sideway = remember(ordered) { analyzeRanges(ordered) }
     val lastClose = remember(lwcCandles) { lwcCandles.lastOrNull()?.close }
 
     Box(modifier) {
@@ -209,6 +209,8 @@ internal fun LwcChart(
                                 line("signal", SIGNAL)
                                 line("zoneUpper", ZONE)
                                 line("zoneLower", ZONE)
+                                line("zoneUpperTol", ZONE)
+                                line("zoneLowerTol", ZONE)
                                 api.addPane(preserveEmptyPane = true) { pane ->
                                     rsiPane = pane
                                     pane.setStretchFactor(0.35f)
@@ -271,6 +273,8 @@ internal fun LwcChart(
         update("signal", swing.signalMA, sonic)
         update("zoneUpper", sideway.upper, settings.alertEnabled)
         update("zoneLower", sideway.lower, settings.alertEnabled)
+        update("zoneUpperTol", sideway.upperTolerance, settings.alertEnabled)
+        update("zoneLowerTol", sideway.lowerTolerance, settings.alertEnabled)
         update("rsi", rsi, settings.rsiEnabled)
         rsiPane?.setStretchFactor(if (settings.rsiEnabled) 0.35f else 0f)
     }
