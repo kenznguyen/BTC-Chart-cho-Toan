@@ -12,9 +12,13 @@ internal data class LwcCandle(
     val close: Double,
 )
 
-/** Sorted/deduped candles, non-finite filtered, no volume in the price series. */
-internal fun toLwcCandles(candles: List<Candle>): List<LwcCandle> =
+/** Sorted/deduped candles, the single ordering used by every chart series. */
+internal fun orderedCandles(candles: List<Candle>): List<Candle> =
     CandleMerger.merge(emptyList(), candles)
+
+/** Ordered candles as chart values, non-finite filtered, no volume in the price series. */
+internal fun toLwcCandles(candles: List<Candle>): List<LwcCandle> =
+    orderedCandles(candles)
         .filter {
             it.open.isFinite() && it.high.isFinite() && it.low.isFinite() && it.close.isFinite()
         }

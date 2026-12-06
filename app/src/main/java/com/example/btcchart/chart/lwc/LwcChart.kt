@@ -6,6 +6,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -15,37 +16,100 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.viewinterop.AndroidView
 import com.example.btcchart.R
 import com.example.btcchart.domain.Candle
+import com.tradingview.lightweightcharts.api.chart.models.color.IntColor
 import com.tradingview.lightweightcharts.api.chart.models.color.toIntColor
 import com.tradingview.lightweightcharts.api.exception.ChartBridgeException
 import com.tradingview.lightweightcharts.api.interfaces.SeriesApi
 import com.tradingview.lightweightcharts.api.options.models.candlestickSeriesOptions
 import com.tradingview.lightweightcharts.api.options.models.chartOptions
 import com.tradingview.lightweightcharts.api.options.models.layoutOptions
+import com.tradingview.lightweightcharts.api.options.models.lineSeriesOptions
 import com.tradingview.lightweightcharts.api.options.models.priceLineOptions
 import com.tradingview.lightweightcharts.api.options.models.timeScaleOptions
 import com.tradingview.lightweightcharts.api.series.common.PriceLine
+import com.tradingview.lightweightcharts.api.series.enums.SeriesMarkerPosition
+import com.tradingview.lightweightcharts.api.series.enums.SeriesMarkerShape
+import com.tradingview.lightweightcharts.api.series.enums.SeriesType
 import com.tradingview.lightweightcharts.api.series.models.CandlestickData
+import com.tradingview.lightweightcharts.api.series.models.LineData
 import com.tradingview.lightweightcharts.api.series.models.LogicalRange
+import com.tradingview.lightweightcharts.api.series.models.SeriesMarker
 import com.tradingview.lightweightcharts.api.series.models.Time
 import com.tradingview.lightweightcharts.view.ChartsView
 
 private val UP = 0xFF26A69A.toInt().toIntColor()
 private val DOWN = 0xFFEF5350.toInt().toIntColor()
+private val PAC = 0xFFF59E0B.toInt().toIntColor()
+private val SIGNAL = 0xFF475569.toInt().toIntColor()
+private val RSI_LINE = 0xFF7C3AED.toInt().toIntColor()
+
+internal fun SwingBarColor.toChartColor(): IntColor = when (this) {
+    SwingBarColor.LIME -> 0xFF84CC16.toInt().toIntColor()
+    SwingBarColor.RED -> 0xFFEF4444.toInt().toIntColor()
+    SwingBarColor.GREEN -> 0xFF16A34A.toInt().toIntColor()
+    SwingBarColor.ORANGE -> 0xFFF97316.toInt().toIntColor()
+}
 
 /** LWC treats numeric time as Unix seconds; app candles are epoch milliseconds. */
-internal fun toCandlestickData(candles: List<LwcCandle>): List<CandlestickData> =
-    candles.map {
-        val color = if (it.close >= it.open) UP else DOWN
+internal fun toUnixSeconds(epochMs: Long): Long = epochMs / 1000L
+
+/** LWC treats numeric time as Unix seconds; app candles are epoch milliseconds. */
+internal fun toCandlestickData(
+    candles: List<LwcCandle>,
+    barColors: List<SwingBarColor> = emptyList(),
+): List<CandlestickData> =
+    candles.mapIndexed { index, candle ->
+        val upDown = if (candle.close >= candle.open) UP else DOWN
+        val color = barColors.getOrNull(index)?.toChartColor() ?: upDown
         CandlestickData(
-            time = Time.Utc(it.time / 1000L),
-            open = it.open.toFloat(),
-            high = it.high.toFloat(),
-            low = it.low.toFloat(),
-            close = it.close.toFloat(),
+            time = Time.Utc(toUnixSeconds(candle.time)),
+            open = candle.open.toFloat(),
+            high = candle.high.toFloat(),
+            low = candle.low.toFloat(),
+            close = candle.close.toFloat(),
             color = color,
             borderColor = color,
             wickColor = color,
         )
+    }
+
+internal fun toLineData(candles: List<LwcCandle>, values: List<Double>): List<LineData> =
+    candles.mapIndexedNotNull { index, candle ->
+        val value = values.getOrNull(index)
+        if (value == null || !value.isFinite()) {
+            null
+        } else {
+            LineData(time = Time.Utc(toUnixSeconds(candle.time)), value = value.toFloat())
+        }
+    }
+
+internal fun toMarkers(candles: List<LwcCandle>, swing: SwingToolResult): List<SeriesMarker> =
+    buildList {
+        candles.forEachIndexed { index, candle ->
+            val time = Time.Utc(toUnixSeconds(candle.time))
+            if (swing.buy.getOrElse(index) { false }) {
+                add(
+                    SeriesMarker(
+                        time = time,
+                        position = SeriesMarkerPosition.BELOW_BAR,
+                        shape = SeriesMarkerShape.ARROW_UP,
+                        color = UP,
+                        text = "B",
+                    ),
+                )
+            }
+            if (swing.sell.getOrElse(index) { false }) {
+                add(
+                    SeriesMarker(
+                        time = time,
+                        position = SeriesMarkerPosition.ABOVE_BAR,
+                        shape = SeriesMarkerShape.ARROW_DOWN,
+                        color = DOWN,
+                        text = "S",
+                    ),
+                )
+            }
+        }
     }
 
 private fun ChartsView.applyDefaultRange(total: Int) {
@@ -58,10 +122,10 @@ private fun ChartsView.applyDefaultRange(total: Int) {
 }
 
 /**
- * Hosts TradingView Lightweight Charts. The library owns crosshair, tooltip, price/time axes,
- * pan and pinch; this composable feeds candle snapshots, a single last-price line, and the
- * 80-candle default/Reset viewport. WebView bridge errors are surfaced, never allowed to crash
- * the main thread. [resetRequest] is an incrementing token: any change resets to latest 80.
+ * Hosts TradingView Lightweight Charts with candlesticks, Swing Tool overlays (PAC ×3, signal
+ * EMA), Swing Tool buy/sell markers and bar colors, plus a Wilder RSI pane. The library owns
+ * crosshair, tooltip, axes, pan and pinch. WebView bridge errors are surfaced, never allowed to
+ * crash the main thread. [resetRequest] is an incrementing token: any change resets to latest 80.
  */
 @Composable
 fun LwcChart(
@@ -73,10 +137,15 @@ fun LwcChart(
     onError: (ChartBridgeException) -> Unit = {},
 ) {
     var chartsView by remember { mutableStateOf<ChartsView?>(null) }
-    var series by remember { mutableStateOf<SeriesApi?>(null) }
+    val series = remember { mutableMapOf<String, SeriesApi>() }
+    var readyCount by remember { mutableIntStateOf(0) }
     var priceLine by remember { mutableStateOf<PriceLine?>(null) }
     var chartError by remember { mutableStateOf<String?>(null) }
-    val lwcCandles = remember(candles) { toLwcCandles(candles) }
+
+    val ordered = remember(candles) { orderedCandles(candles) }
+    val lwcCandles = remember(ordered) { toLwcCandles(ordered) }
+    val swing = remember(ordered) { swingTool(ordered) }
+    val rsi = remember(ordered) { rsiSeries(ordered) }
     val lastClose = remember(lwcCandles) { lwcCandles.lastOrNull()?.close }
 
     Box(modifier) {
@@ -112,12 +181,45 @@ fun LwcChart(
                                         lastValueVisible = false
                                     },
                                 ) { created ->
-                                    series = created
+                                    series["candles"] = created
+                                    readyCount++
+                                }
+                                fun line(name: String, color: IntColor) {
+                                    api.addLineSeries(
+                                        lineSeriesOptions {
+                                            this.color = color
+                                            lineWidth = com.tradingview.lightweightcharts.api.series.enums.LineWidth.ONE
+                                        },
+                                    ) { created ->
+                                        series[name] = created
+                                        readyCount++
+                                    }
+                                }
+                                line("pacLow", PAC)
+                                line("pacClose", PAC)
+                                line("pacHigh", PAC)
+                                line("signal", SIGNAL)
+                                api.addPane(preserveEmptyPane = true) { pane ->
+                                    pane.setStretchFactor(0.35f)
+                                    pane.addSeries(SeriesType.LINE, lineSeriesOptions { color = RSI_LINE }) { created ->
+                                        created.createPriceLine(
+                                            priceLineOptions {
+                                                price = 70f
+                                                axisLabelVisible = true
+                                            },
+                                        )
+                                        created.createPriceLine(
+                                            priceLineOptions {
+                                                price = 30f
+                                                axisLabelVisible = true
+                                            },
+                                        )
+                                        series["rsi"] = created
+                                        readyCount++
+                                    }
                                 }
                             }
-                            is ChartsView.State.Error -> {
-                                chartError = state.exception.message
-                            }
+                            is ChartsView.State.Error -> chartError = state.exception.message
                             is ChartsView.State.Preparing -> Unit
                         }
                     }
@@ -134,15 +236,20 @@ fun LwcChart(
         }
     }
 
-    // Empty is a legal LWC snapshot: it clears stale candles from the previous timeframe.
-    LaunchedEffect(series, lwcCandles) {
-        val current = series ?: return@LaunchedEffect
-        current.setData(toCandlestickData(lwcCandles))
+    LaunchedEffect(readyCount, ordered) {
+        if (readyCount == 0) return@LaunchedEffect
+        series["candles"]?.setData(toCandlestickData(lwcCandles, swing.barColors))
+        series["candles"]?.setMarkers(toMarkers(lwcCandles, swing))
+        series["pacLow"]?.setData(toLineData(lwcCandles, swing.pacLow))
+        series["pacClose"]?.setData(toLineData(lwcCandles, swing.pacClose))
+        series["pacHigh"]?.setData(toLineData(lwcCandles, swing.pacHigh))
+        series["signal"]?.setData(toLineData(lwcCandles, swing.signalMA))
+        series["rsi"]?.setData(toLineData(lwcCandles, rsi))
     }
 
-    // One price line per series, moved by applyOptions; createPriceLine is additive.
-    LaunchedEffect(series, lastClose) {
-        val current = series ?: return@LaunchedEffect
+    // One price line per candle series, moved by applyOptions; createPriceLine is additive.
+    LaunchedEffect(readyCount, lastClose) {
+        val current = series["candles"] ?: return@LaunchedEffect
         val price = lastClose
         val existing = priceLine
         when {
@@ -169,9 +276,9 @@ fun LwcChart(
     }
 
     // Default and Reset viewport: latest 80 candles, still pannable back through all data.
-    LaunchedEffect(resetRequest, series, lwcCandles.size) {
+    LaunchedEffect(resetRequest, readyCount, lwcCandles.size) {
         val view = chartsView ?: return@LaunchedEffect
-        if (series == null) return@LaunchedEffect
+        if (readyCount == 0) return@LaunchedEffect
         view.applyDefaultRange(lwcCandles.size)
     }
 }
