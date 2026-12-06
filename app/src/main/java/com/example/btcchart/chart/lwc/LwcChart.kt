@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -13,6 +14,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import com.example.btcchart.chart.webview.ChartPayloadData
+import com.example.btcchart.chart.webview.LwcBridge
+import com.example.btcchart.chart.webview.buildChartPayload
 import androidx.compose.ui.viewinterop.AndroidView
 import com.example.btcchart.R
 import com.example.btcchart.domain.Candle
@@ -36,11 +42,9 @@ import com.tradingview.lightweightcharts.api.series.enums.SeriesMarkerShape
 import com.tradingview.lightweightcharts.api.series.enums.SeriesType
 import com.tradingview.lightweightcharts.api.series.models.CandlestickData
 import com.tradingview.lightweightcharts.api.series.models.LineData
-import com.tradingview.lightweightcharts.api.series.models.LogicalRange
 import com.tradingview.lightweightcharts.api.series.models.SeriesMarker
 import com.tradingview.lightweightcharts.api.series.models.Time
 import com.tradingview.lightweightcharts.api.series.models.WhitespaceData
-import com.tradingview.lightweightcharts.view.ChartsView
 
 private val UP = 0xFF26A69A.toInt().toIntColor()
 private val DOWN = 0xFFEF5350.toInt().toIntColor()
@@ -131,21 +135,11 @@ internal fun toMarkers(candles: List<LwcCandle>, swing: SwingToolResult): List<S
         }
     }
 
-private fun ChartsView.applyDefaultRange(total: Int) {
-    val range = initialRange(total)
-    if (!range.isEmpty()) {
-        api.timeScale.setVisibleLogicalRange(
-            LogicalRange(range.first.toFloat(), (range.last + 1).toFloat()),
-        )
-    }
-}
 
 /**
- * Hosts TradingView Lightweight Charts with candlesticks, Swing Tool overlays (PAC ×3, signal
- * EMA), Swing Tool buy/sell markers and bar colors, pivot break/retest box edges, and a Wilder
- * RSI pane. The library owns
- * crosshair, tooltip, axes, pan and pinch. WebView bridge errors are surfaced, never allowed to
- * crash the main thread. [resetRequest] is an incrementing token: any change resets to latest 80.
+ * Hosts TradingView Lightweight Charts in a WebView so box primitives can be added later.
+ * The Compose side owns data/settings/viewport; the JS side owns drawing, pan and crosshair.
+ * [resetRequest] is an incrementing token: any change resets to the latest 80 candles.
  */
 @Composable
 internal fun LwcChart(
@@ -155,14 +149,11 @@ internal fun LwcChart(
     isEmpty: Boolean = false,
     resetRequest: Int = 0,
     settings: IndicatorSettings = IndicatorSettings.Default,
-    onError: (ChartBridgeException) -> Unit = {},
+    onError: (String) -> Unit = {},
 ) {
-    var chartsView by remember { mutableStateOf<ChartsView?>(null) }
-    var rsiPane by remember { mutableStateOf<PaneApi?>(null) }
-    val series = remember { mutableMapOf<String, SeriesApi>() }
+    var bridge by remember { mutableStateOf<LwcBridge?>(null) }
     var readyCount by remember { mutableIntStateOf(0) }
-    var priceLine by remember { mutableStateOf<PriceLine?>(null) }
-    var chartError by remember { mutableStateOf<String?>(null) }
+    var webError by remember { mutableStateOf<String?>(null) }
 
     val ordered = remember(candles) { orderedCandles(candles) }
     val lwcCandles = remember(ordered) { toLwcCandles(ordered) }
@@ -177,160 +168,76 @@ internal fun LwcChart(
         AndroidView(
             modifier = Modifier.fillMaxSize(),
             factory = { context ->
-                ChartsView(context).apply {
-                    chartsView = this
-                    setOnErrorListener { error ->
-                        chartError = error.message
-                        onError(error)
-                    }
-                    subscribeOnChartStateChange { state ->
-                        when (state) {
-                            is ChartsView.State.Ready -> {
-                                api.applyOptions(
-                                    chartOptions {
-                                        autoSize = true
-                                        layout = layoutOptions {
-                                            textColor = 0xFF1F2937.toInt().toIntColor()
-                                        }
-                                        timeScale = timeScaleOptions {
-                                            timeVisible = true
-                                            secondsVisible = false
-                                        }
-                                    },
-                                )
-                                api.addCandlestickSeries(
-                                    candlestickSeriesOptions {
-                                        upColor = UP
-                                        downColor = DOWN
-                                        priceLineVisible = false
-                                        lastValueVisible = false
-                                    },
-                                ) { created ->
-                                    series["candles"] = created
-                                    readyCount++
-                                }
-                                fun line(name: String, color: IntColor, dotted: Boolean = false) {
-                                    api.addLineSeries(
-                                        lineSeriesOptions {
-                                            this.color = color
-                                            lineWidth = com.tradingview.lightweightcharts.api.series.enums.LineWidth.ONE
-                                            if (dotted) lineStyle = LineStyle.DOTTED
-                                        },
-                                    ) { created ->
-                                        series[name] = created
-                                        readyCount++
-                                    }
-                                }
-                                line("pacLow", PAC)
-                                line("pacClose", PAC)
-                                line("pacHigh", PAC)
-                                line("signal", SIGNAL)
-                                line("resTop", RESISTANCE_BOX, dotted = true)
-                                line("resBottom", RESISTANCE_BOX, dotted = true)
-                                line("supTop", SUPPORT_BOX, dotted = true)
-                                line("supBottom", SUPPORT_BOX, dotted = true)
-                                api.addPane(preserveEmptyPane = true) { pane ->
-                                    rsiPane = pane
-                                    pane.setStretchFactor(0.35f)
-                                    pane.addSeries(SeriesType.LINE, lineSeriesOptions { color = RSI_LINE }) { created ->
-                                        created.createPriceLine(
-                                            priceLineOptions {
-                                                price = 70f
-                                                axisLabelVisible = true
-                                            },
-                                        )
-                                        created.createPriceLine(
-                                            priceLineOptions {
-                                                price = 30f
-                                                axisLabelVisible = true
-                                            },
-                                        )
-                                        series["rsi"] = created
-                                        readyCount++
-                                    }
-                                }
-                            }
-                            is ChartsView.State.Error -> chartError = state.exception.message
-                            is ChartsView.State.Preparing -> Unit
+                WebView(context).apply {
+                    this.settings.javaScriptEnabled = true
+                    this.settings.domStorageEnabled = false
+                    this.settings.allowFileAccessFromFileURLs = false
+                    this.settings.allowUniversalAccessFromFileURLs = false
+                    val channel = LwcBridge(
+                        webView = this,
+                        onReady = { readyCount++ },
+                        onError = { message ->
+                            webError = message
+                            onError(message)
+                        },
+                    )
+                    addJavascriptInterface(channel, "AppBridge")
+                    webViewClient = object : WebViewClient() {
+                        override fun onReceivedError(
+                            view: WebView,
+                            request: android.webkit.WebResourceRequest,
+                            error: android.webkit.WebResourceError,
+                        ) {
+                            val message = error.description.toString()
+                            webError = message
+                            onError(message)
                         }
                     }
+                    loadUrl("file:///android_asset/lwc/index.html")
+                    bridge = channel
                 }
             },
         )
 
-        if (isEmpty || lwcCandles.isEmpty() || chartError != null) {
+        if (isEmpty || lwcCandles.isEmpty() || webError != null) {
             Text(
-                text = chartError
+                text = webError
                     ?: stringResource(if (isLoading) R.string.chart_loading else R.string.chart_no_data),
                 modifier = Modifier.align(Alignment.Center),
             )
         }
     }
 
-    LaunchedEffect(readyCount, ordered, settings) {
-        if (readyCount == 0) return@LaunchedEffect
-        val sonic = settings.sonicEnabled
-        val candlesSeries = series["candles"]
-        candlesSeries?.setData(
-            toCandlestickData(
-                lwcCandles,
-                if (sonic && settings.barColorsEnabled) swing.barColors else emptyList(),
-            ),
-        )
-        candlesSeries?.setMarkers(
-            if (sonic && settings.markersEnabled) toMarkers(lwcCandles, swing) else emptyList(),
-        )
-        fun update(name: String, values: List<Double>, visible: Boolean, gaps: Boolean = false) {
-            val target = series[name] ?: return
-            target.setData(
-                if (gaps) toGapLineData(lwcCandles, values) else toLineData(lwcCandles, values),
-            )
-            target.applyLineSeriesOptions { lineVisible = visible }
-        }
-        update("pacLow", swing.pacLow, sonic)
-        update("pacClose", swing.pacClose, sonic)
-        update("pacHigh", swing.pacHigh, sonic)
-        update("signal", swing.signalMA, sonic)
-        update("resTop", retests.resistanceTop, settings.alertEnabled, gaps = true)
-        update("resBottom", retests.resistanceBottom, settings.alertEnabled, gaps = true)
-        update("supTop", retests.supportTop, settings.alertEnabled, gaps = true)
-        update("supBottom", retests.supportBottom, settings.alertEnabled, gaps = true)
-        update("rsi", rsi, settings.rsiEnabled)
-        rsiPane?.setStretchFactor(if (settings.rsiEnabled) 0.35f else 0f)
+    DisposableEffect(bridge) {
+        val current = bridge
+        onDispose { current?.destroy() }
     }
 
-    // One price line per candle series, moved by applyOptions; createPriceLine is additive.
-    LaunchedEffect(readyCount, lastClose) {
-        val current = series["candles"] ?: return@LaunchedEffect
-        val price = lastClose
-        val existing = priceLine
-        when {
-            price == null && existing != null -> {
-                current.removePriceLine(existing)
-                priceLine = null
-            }
-            price == null -> Unit
-            existing == null -> {
-                priceLine = current.createPriceLine(
-                    priceLineOptions {
-                        this.price = price.toFloat()
-                        axisLabelVisible = true
-                    },
-                )
-            }
-            else -> existing.applyOptions(
-                priceLineOptions {
-                    this.price = price.toFloat()
-                    axisLabelVisible = true
-                },
-            )
-        }
+    LaunchedEffect(readyCount, ordered, settings) {
+        if (readyCount == 0) return@LaunchedEffect
+        val payload = buildChartPayload(
+            ChartPayloadData(
+                candles = lwcCandles,
+                swing = swing,
+                rsi = rsi,
+                retests = retests,
+                pacVisible = settings.sonicEnabled,
+                rsiVisible = settings.rsiEnabled,
+                boxesVisible = settings.alertEnabled,
+                barColorsEnabled = settings.sonicEnabled && settings.barColorsEnabled,
+                markersEnabled = settings.sonicEnabled && settings.markersEnabled,
+                lastClose = lastClose,
+            ),
+        )
+        bridge?.call("App.update($payload)")
     }
 
     // Default and Reset viewport: latest 80 candles, still pannable back through all data.
     LaunchedEffect(resetRequest, readyCount, lwcCandles.size) {
-        val view = chartsView ?: return@LaunchedEffect
         if (readyCount == 0) return@LaunchedEffect
-        view.applyDefaultRange(lwcCandles.size)
+        val range = initialRange(lwcCandles.size)
+        if (!range.isEmpty()) {
+            bridge?.call("App.setViewport(${range.first}, ${range.last + 1})")
+        }
     }
 }
