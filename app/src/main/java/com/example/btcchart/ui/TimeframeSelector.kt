@@ -4,8 +4,11 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.FilterChip
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -24,7 +27,7 @@ internal fun Timeframe.displayLabelRes(): Int = when (this) {
     Timeframe.D1 -> R.string.timeframe_d1
 }
 
-/** Six selectable timeframes in one scrollable row; calls [onSelect] with the chosen value. */
+/** Six compact selectable timeframes in one scrollable row. */
 @Composable
 fun TimeframeSelector(
     selected: Timeframe,
@@ -36,17 +39,24 @@ fun TimeframeSelector(
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Timeframe.entries.forEach { timeframe ->
-            FilterChip(
-                selected = timeframe == selected,
+            val isSelected = timeframe == selected
+            Surface(
                 onClick = { onSelect(timeframe) },
-                label = {
-                    Text(
-                        text = stringResource(timeframe.displayLabelRes()),
-                        maxLines = 1,
-                        softWrap = false,
-                    )
+                shape = RoundedCornerShape(8.dp),
+                color = if (isSelected) {
+                    MaterialTheme.colorScheme.secondaryContainer
+                } else {
+                    MaterialTheme.colorScheme.surfaceVariant
                 },
-            )
+            ) {
+                Text(
+                    text = stringResource(timeframe.displayLabelRes()),
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                    style = MaterialTheme.typography.labelMedium,
+                    maxLines = 1,
+                    softWrap = false,
+                )
+            }
         }
     }
 }
