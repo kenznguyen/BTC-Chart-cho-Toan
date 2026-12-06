@@ -29,6 +29,7 @@ import com.tradingview.lightweightcharts.api.options.models.lineSeriesOptions
 import com.tradingview.lightweightcharts.api.options.models.priceLineOptions
 import com.tradingview.lightweightcharts.api.options.models.timeScaleOptions
 import com.tradingview.lightweightcharts.api.series.common.PriceLine
+import com.tradingview.lightweightcharts.api.series.common.SeriesData
 import com.tradingview.lightweightcharts.api.series.enums.LineStyle
 import com.tradingview.lightweightcharts.api.series.enums.SeriesMarkerPosition
 import com.tradingview.lightweightcharts.api.series.enums.SeriesMarkerShape
@@ -38,6 +39,7 @@ import com.tradingview.lightweightcharts.api.series.models.LineData
 import com.tradingview.lightweightcharts.api.series.models.LogicalRange
 import com.tradingview.lightweightcharts.api.series.models.SeriesMarker
 import com.tradingview.lightweightcharts.api.series.models.Time
+import com.tradingview.lightweightcharts.api.series.models.WhitespaceData
 import com.tradingview.lightweightcharts.view.ChartsView
 
 private val UP = 0xFF26A69A.toInt().toIntColor()
@@ -85,6 +87,18 @@ internal fun toLineData(candles: List<LwcCandle>, values: List<Double>): List<Li
             null
         } else {
             LineData(time = Time.Utc(toUnixSeconds(candle.time)), value = value.toFloat())
+        }
+    }
+
+/** Keeps NaN bars as LWC whitespace so separate box segments are not joined by a step line. */
+internal fun toGapLineData(candles: List<LwcCandle>, values: List<Double>): List<SeriesData> =
+    candles.mapIndexed { index, candle ->
+        val time = Time.Utc(toUnixSeconds(candle.time))
+        val value = values.getOrNull(index)
+        if (value != null && value.isFinite()) {
+            LineData(time = time, value = value.toFloat())
+        } else {
+            WhitespaceData(time = time)
         }
     }
 
@@ -266,19 +280,21 @@ internal fun LwcChart(
         candlesSeries?.setMarkers(
             if (sonic && settings.markersEnabled) toMarkers(lwcCandles, swing) else emptyList(),
         )
-        fun update(name: String, values: List<Double>, visible: Boolean) {
+        fun update(name: String, values: List<Double>, visible: Boolean, gaps: Boolean = false) {
             val target = series[name] ?: return
-            target.setData(toLineData(lwcCandles, values))
+            target.setData(
+                if (gaps) toGapLineData(lwcCandles, values) else toLineData(lwcCandles, values),
+            )
             target.applyLineSeriesOptions { lineVisible = visible }
         }
         update("pacLow", swing.pacLow, sonic)
         update("pacClose", swing.pacClose, sonic)
         update("pacHigh", swing.pacHigh, sonic)
         update("signal", swing.signalMA, sonic)
-        update("resTop", retests.resistanceTop, settings.alertEnabled)
-        update("resBottom", retests.resistanceBottom, settings.alertEnabled)
-        update("supTop", retests.supportTop, settings.alertEnabled)
-        update("supBottom", retests.supportBottom, settings.alertEnabled)
+        update("resTop", retests.resistanceTop, settings.alertEnabled, gaps = true)
+        update("resBottom", retests.resistanceBottom, settings.alertEnabled, gaps = true)
+        update("supTop", retests.supportTop, settings.alertEnabled, gaps = true)
+        update("supBottom", retests.supportBottom, settings.alertEnabled, gaps = true)
         update("rsi", rsi, settings.rsiEnabled)
         rsiPane?.setStretchFactor(if (settings.rsiEnabled) 0.35f else 0f)
     }

@@ -2,7 +2,9 @@ package com.example.btcchart.chart.lwc
 
 import com.example.btcchart.domain.Candle
 import com.example.btcchart.domain.Timeframe
+import com.tradingview.lightweightcharts.api.series.models.LineData
 import com.tradingview.lightweightcharts.api.series.models.Time
+import com.tradingview.lightweightcharts.api.series.models.WhitespaceData
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -34,6 +36,17 @@ class LwcSeriesMappingTest {
     @Test
     fun emptyInputMapsToEmpty() {
         assertTrue(toCandlestickData(emptyList()).isEmpty())
+    }
+
+    @Test
+    fun boxLineDataKeepsWhitespaceGaps() {
+        val candles = toLwcCandles(listOf(candle(1_000), candle(2_000), candle(3_000)))
+        val data = toGapLineData(candles, listOf(Double.NaN, 100.0, Double.NaN))
+        assertEquals(3, data.size)
+        assertTrue(data[0] is WhitespaceData)
+        assertTrue(data[1] is LineData)
+        assertEquals(100.0f, (data[1] as LineData).value, 0.0f)
+        assertTrue(data[2] is WhitespaceData)
     }
 
     private fun candle(
