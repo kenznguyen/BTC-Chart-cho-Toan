@@ -13,6 +13,7 @@ class BreaksAndRetestsTest {
     fun pivotLowOpensSupportBoxAtConfirmation() {
         val result = analyzeBreaksAndRetests(supportCandles(), config)
         assertTrue(result.supportTop[1].isNaN())
+        assertTrue(result.supportTop[2].isNaN()) // pivot bar stays empty so LWC breaks the line
         assertEquals(100.0, result.supportTop[4], 0.0)
         assertEquals(90.0, result.supportBottom[4], 0.0)
     }
@@ -68,6 +69,7 @@ class BreaksAndRetestsTest {
             c(10, high = 119.0, low = 104.0, close = 117.0),
         )
         val result = analyzeBreaksAndRetests(candles, config)
+        assertTrue(result.resistanceTop[2].isNaN())
         assertEquals(110.0, result.resistanceTop[4], 0.0)
         assertEquals(100.0, result.resistanceBottom[4], 0.0)
         assertEquals(1, result.alerts.size)

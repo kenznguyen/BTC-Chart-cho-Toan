@@ -29,6 +29,7 @@ import com.tradingview.lightweightcharts.api.options.models.lineSeriesOptions
 import com.tradingview.lightweightcharts.api.options.models.priceLineOptions
 import com.tradingview.lightweightcharts.api.options.models.timeScaleOptions
 import com.tradingview.lightweightcharts.api.series.common.PriceLine
+import com.tradingview.lightweightcharts.api.series.enums.LineStyle
 import com.tradingview.lightweightcharts.api.series.enums.SeriesMarkerPosition
 import com.tradingview.lightweightcharts.api.series.enums.SeriesMarkerShape
 import com.tradingview.lightweightcharts.api.series.enums.SeriesType
@@ -44,7 +45,8 @@ private val DOWN = 0xFFEF5350.toInt().toIntColor()
 private val PAC = 0xFFF59E0B.toInt().toIntColor()
 private val SIGNAL = 0xFF475569.toInt().toIntColor()
 private val RSI_LINE = 0xFF7C3AED.toInt().toIntColor()
-private val ZONE = 0xFF3B82F6.toInt().toIntColor()
+private val SUPPORT_BOX = 0xFFEF4444.toInt().toIntColor()
+private val RESISTANCE_BOX = 0xFF089981.toInt().toIntColor()
 
 internal fun SwingBarColor.toChartColor(): IntColor = when (this) {
     SwingBarColor.LIME -> 0xFF84CC16.toInt().toIntColor()
@@ -193,11 +195,12 @@ internal fun LwcChart(
                                     series["candles"] = created
                                     readyCount++
                                 }
-                                fun line(name: String, color: IntColor) {
+                                fun line(name: String, color: IntColor, dotted: Boolean = false) {
                                     api.addLineSeries(
                                         lineSeriesOptions {
                                             this.color = color
                                             lineWidth = com.tradingview.lightweightcharts.api.series.enums.LineWidth.ONE
+                                            if (dotted) lineStyle = LineStyle.DOTTED
                                         },
                                     ) { created ->
                                         series[name] = created
@@ -208,10 +211,10 @@ internal fun LwcChart(
                                 line("pacClose", PAC)
                                 line("pacHigh", PAC)
                                 line("signal", SIGNAL)
-                                line("resTop", ZONE)
-                                line("resBottom", ZONE)
-                                line("supTop", ZONE)
-                                line("supBottom", ZONE)
+                                line("resTop", RESISTANCE_BOX, dotted = true)
+                                line("resBottom", RESISTANCE_BOX, dotted = true)
+                                line("supTop", SUPPORT_BOX, dotted = true)
+                                line("supBottom", SUPPORT_BOX, dotted = true)
                                 api.addPane(preserveEmptyPane = true) { pane ->
                                     rsiPane = pane
                                     pane.setStretchFactor(0.35f)

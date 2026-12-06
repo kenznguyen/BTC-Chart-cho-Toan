@@ -94,8 +94,9 @@ internal fun analyzeBreaksAndRetests(
                 bottom = minOf(low, adjacent),
                 left = pivot,
             )
+            // Leave the pivot bar empty so LWC does not join two boxes with a step line.
             supportBox?.let { fill(it, supportTop, supportBottom, it.left, pivot - 1) }
-            fill(next, supportTop, supportBottom, pivot, i)
+            fill(next, supportTop, supportBottom, pivot + 1, i)
             supportBox = next
             supportBreakBar = -1
             supportRetest.occurred = false
@@ -110,7 +111,7 @@ internal fun analyzeBreaksAndRetests(
                 left = pivot,
             )
             resistanceBox?.let { fill(it, resistanceTop, resistanceBottom, it.left, pivot - 1) }
-            fill(next, resistanceTop, resistanceBottom, pivot, i)
+            fill(next, resistanceTop, resistanceBottom, pivot + 1, i)
             resistanceBox = next
             resistanceBreakBar = -1
             resistanceRetest.occurred = false
