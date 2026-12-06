@@ -35,6 +35,7 @@ class SidewayAlertService : Service() {
     }
     private val repository by lazy { BinanceFuturesCandleRepository(client) }
     private var job: Job? = null
+    private var activeInterval: Timeframe? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -55,15 +56,22 @@ class SidewayAlertService : Service() {
             SidewayAlertNotifier.monitorNotification(this),
             type,
         )
-        if (job == null) job = scope.launch { monitor() }
+        val interval = Timeframe.fromExchangeInterval(intent?.getStringExtra(EXTRA_INTERVAL))
+            ?: activeInterval
+            ?: Timeframe.M1
+        if (job == null || activeInterval != interval) {
+            job?.cancel()
+            activeInterval = interval
+            job = scope.launch { monitor(interval) }
+        }
         return START_STICKY
     }
 
-    private suspend fun monitor() {
+    private suspend fun monitor(interval: Timeframe) {
         var lastAlertTime = 0L
         repository.observeCandles(
             BtcUsdt.EXCHANGE_SYMBOL,
-            Timeframe.M1,
+            interval,
             BtcUsdt.historyLimit,
         ).collect { event ->
             if (event !is CandleStreamEvent.Candles || event.candles.isEmpty()) return@collect
@@ -83,10 +91,13 @@ class SidewayAlertService : Service() {
     }
 
     companion object {
-        fun start(context: Context) {
+        private const val EXTRA_INTERVAL = "interval"
+
+        fun start(context: Context, interval: Timeframe) {
             ContextCompat.startForegroundService(
                 context,
-                Intent(context, SidewayAlertService::class.java),
+                Intent(context, SidewayAlertService::class.java)
+                    .putExtra(EXTRA_INTERVAL, interval.exchangeInterval),
             )
         }
 

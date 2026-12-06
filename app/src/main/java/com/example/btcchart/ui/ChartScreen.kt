@@ -104,13 +104,13 @@ fun ChartScreen(
             val next = pending.copy(alertEnabled = granted)
             settings = next
             saveIndicatorSettings(context, next)
-            if (granted) SidewayAlertService.start(context) else SidewayAlertService.stop(context)
+            if (granted) SidewayAlertService.start(context, state.selectedTimeframe) else SidewayAlertService.stop(context)
         }
     }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(state.selectedTimeframe, settings.alertEnabled) {
         if (settings.alertEnabled && hasNotificationPermission(context)) {
-            SidewayAlertService.start(context)
+            SidewayAlertService.start(context, state.selectedTimeframe)
         }
     }
 
@@ -240,7 +240,7 @@ fun ChartScreen(
                 } else {
                     settings = next
                     saveIndicatorSettings(context, next)
-                    if (next.alertEnabled) SidewayAlertService.start(context)
+                    if (next.alertEnabled) SidewayAlertService.start(context, state.selectedTimeframe)
                     else SidewayAlertService.stop(context)
                 }
                 showIndicators = false

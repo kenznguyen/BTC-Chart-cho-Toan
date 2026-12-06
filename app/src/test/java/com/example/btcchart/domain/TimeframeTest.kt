@@ -11,4 +11,13 @@ class TimeframeTest {
             Timeframe.entries.map { it.exchangeInterval },
         )
     }
+
+    @Test
+    fun exchangeIntervalsMapBackToTimeframes() {
+        Timeframe.entries.forEach {
+            assertEquals(it, Timeframe.fromExchangeInterval(it.exchangeInterval))
+        }
+        assertEquals(null, Timeframe.fromExchangeInterval("2h"))
+        assertEquals(null, Timeframe.fromExchangeInterval(null))
+    }
 }
