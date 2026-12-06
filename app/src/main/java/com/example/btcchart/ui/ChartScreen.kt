@@ -1,5 +1,11 @@
 package com.example.btcchart.ui
 
+import android.Manifest
+import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -21,6 +27,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -45,6 +52,8 @@ import com.example.btcchart.chart.lwc.formatVolume
 import com.example.btcchart.chart.lwc.volume24h
 import com.example.btcchart.data.ConnectionState
 import com.example.btcchart.domain.BtcUsdt
+import com.example.btcchart.notification.SidewayAlertService
+import androidx.core.content.ContextCompat
 
 /** UI status is a derived label, never a transport state. EMPTY is not a ConnectionState. */
 internal enum class ChartStatus {
@@ -84,6 +93,26 @@ fun ChartScreen(
     var settings by remember { mutableStateOf(loadIndicatorSettings(context)) }
     var showIndicators by remember { mutableStateOf(false) }
     var resetRequest by remember { mutableStateOf(0) }
+    var pendingAlert by remember { mutableStateOf<IndicatorSettings?>(null) }
+
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        val pending = pendingAlert
+        pendingAlert = null
+        if (pending != null) {
+            val next = pending.copy(alertEnabled = granted)
+            settings = next
+            saveIndicatorSettings(context, next)
+            if (granted) SidewayAlertService.start(context) else SidewayAlertService.stop(context)
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        if (settings.alertEnabled && hasNotificationPermission(context)) {
+            SidewayAlertService.start(context)
+        }
+    }
 
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner, viewModel) {
@@ -204,9 +233,16 @@ fun ChartScreen(
         IndicatorSheet(
             initial = settings,
             onDismiss = { showIndicators = false },
-            onApply = {
-                settings = it
-                saveIndicatorSettings(context, it)
+            onApply = { next ->
+                if (next.alertEnabled && !hasNotificationPermission(context)) {
+                    pendingAlert = next
+                    permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                } else {
+                    settings = next
+                    saveIndicatorSettings(context, next)
+                    if (next.alertEnabled) SidewayAlertService.start(context)
+                    else SidewayAlertService.stop(context)
+                }
                 showIndicators = false
             },
         )
@@ -270,6 +306,13 @@ private fun IndicatorSheet(
             LengthField(R.string.indicator_rsi_length, draft.rsiLength) {
                 draft = draft.copy(rsiLength = it)
             }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Switch(
+                    checked = draft.alertEnabled,
+                    onCheckedChange = { draft = draft.copy(alertEnabled = it) },
+                )
+                Text(stringResource(R.string.indicator_alert))
+            }
             Button(onClick = { onApply(draft.clamped()) }) {
                 Text(stringResource(R.string.indicator_apply))
             }
@@ -297,3 +340,10 @@ private fun statusLabelRes(status: ChartStatus): Int = when (status) {
     ChartStatus.ERROR -> R.string.chart_status_error
     ChartStatus.EMPTY -> R.string.chart_status_empty
 }
+
+private fun hasNotificationPermission(context: Context): Boolean =
+    Build.VERSION.SDK_INT < 33 ||
+        ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.POST_NOTIFICATIONS,
+        ) == PackageManager.PERMISSION_GRANTED

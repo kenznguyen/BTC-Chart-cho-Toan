@@ -9,6 +9,7 @@ internal data class IndicatorSettings(
     val rsiLength: Int = 14,
     val markersEnabled: Boolean = true,
     val barColorsEnabled: Boolean = true,
+    val alertEnabled: Boolean = false,
 ) {
     fun clamped(): IndicatorSettings = copy(
         pacLength = pacLength.coerceIn(MIN_LENGTH, MAX_LENGTH),
@@ -24,6 +25,7 @@ internal data class IndicatorSettings(
         rsiLength,
         markersEnabled,
         barColorsEnabled,
+        alertEnabled,
     ).joinToString(";")
 
     companion object {
@@ -33,17 +35,19 @@ internal data class IndicatorSettings(
 
         fun fromStorageString(value: String?): IndicatorSettings {
             val parts = value?.split(";") ?: return Default
-            if (parts.size != 5 && parts.size != 7) return Default
+            if (parts.size !in 5..8) return Default
             val sonic = parts[0].toBooleanStrictOrNull() ?: return Default
             val rsi = parts[1].toBooleanStrictOrNull() ?: return Default
             val pac = parts[2].toIntOrNull() ?: return Default
             val signal = parts[3].toIntOrNull() ?: return Default
             val rsiLength = parts[4].toIntOrNull() ?: return Default
-            // 5-part strings are the pre-toggle format: markers and bar colors default on.
-            val markers = if (parts.size == 7) parts[5].toBooleanStrictOrNull() ?: return Default else true
-            val barColors = if (parts.size == 7) parts[6].toBooleanStrictOrNull() ?: return Default else true
-            return IndicatorSettings(sonic, rsi, pac, signal, rsiLength, markers, barColors)
-                .clamped()
+            // Older formats predate the toggles: markers/bar colors on, alerts off.
+            val markers = parts.getOrNull(5)?.toBooleanStrictOrNull() ?: true
+            val barColors = parts.getOrNull(6)?.toBooleanStrictOrNull() ?: true
+            val alert = parts.getOrNull(7)?.toBooleanStrictOrNull() ?: false
+            return IndicatorSettings(
+                sonic, rsi, pac, signal, rsiLength, markers, barColors, alert,
+            ).clamped()
         }
     }
 }

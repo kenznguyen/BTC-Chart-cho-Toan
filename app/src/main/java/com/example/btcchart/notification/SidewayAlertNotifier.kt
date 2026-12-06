@@ -1,0 +1,83 @@
+package com.example.btcchart.notification
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.os.Build
+import androidx.core.app.NotificationCompat
+import com.example.btcchart.MainActivity
+import com.example.btcchart.R
+import com.example.btcchart.chart.lwc.AlertDirection
+import com.example.btcchart.chart.lwc.SidewayAlert
+import java.util.Locale
+
+/** Two channels: a quiet persistent monitor channel and a high-importance alert channel. */
+internal object SidewayAlertNotifier {
+    const val MONITOR_CHANNEL = "sideway_monitor"
+    const val ALERT_CHANNEL = "sideway_alerts"
+    const val MONITOR_ID = 1001
+    private const val ALERT_ID = 1002
+
+    fun createChannels(context: Context) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        val manager = context.getSystemService(NotificationManager::class.java)
+        manager.createNotificationChannel(
+            NotificationChannel(
+                MONITOR_CHANNEL,
+                context.getString(R.string.alert_channel_monitor),
+                NotificationManager.IMPORTANCE_LOW,
+            ),
+        )
+        manager.createNotificationChannel(
+            NotificationChannel(
+                ALERT_CHANNEL,
+                context.getString(R.string.alert_channel),
+                NotificationManager.IMPORTANCE_HIGH,
+            ),
+        )
+    }
+
+    fun monitorNotification(context: Context): Notification =
+        NotificationCompat.Builder(context, MONITOR_CHANNEL)
+            .setSmallIcon(R.drawable.ic_launcher)
+            .setContentTitle(context.getString(R.string.alert_monitor_title))
+            .setContentText(context.getString(R.string.alert_monitor_text))
+            .setOngoing(true)
+            .setContentIntent(openApp(context))
+            .build()
+
+    fun notifyAlert(context: Context, alert: SidewayAlert) {
+        val direction = when (alert.direction) {
+            AlertDirection.UP -> context.getString(R.string.alert_direction_up)
+            AlertDirection.DOWN -> context.getString(R.string.alert_direction_down)
+        }
+        val text = context.getString(
+            R.string.alert_text,
+            direction,
+            String.format(Locale.US, "%.2f", alert.price),
+        )
+        val notification = NotificationCompat.Builder(context, ALERT_CHANNEL)
+            .setSmallIcon(R.drawable.ic_launcher)
+            .setContentTitle(context.getString(R.string.alert_title))
+            .setContentText(text)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setAutoCancel(true)
+            .setContentIntent(openApp(context))
+            .build()
+        context.getSystemService(NotificationManager::class.java).notify(ALERT_ID, notification)
+    }
+
+    private fun openApp(context: Context): PendingIntent {
+        val intent = Intent(context, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        return PendingIntent.getActivity(
+            context,
+            0,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+    }
+}

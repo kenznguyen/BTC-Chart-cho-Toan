@@ -1,0 +1,99 @@
+package com.example.btcchart.notification
+
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.os.Build
+import android.os.IBinder
+import androidx.core.app.ServiceCompat
+import androidx.core.content.ContextCompat
+import com.example.btcchart.chart.lwc.detectSidewayRetests
+import com.example.btcchart.chart.lwc.swingTool
+import com.example.btcchart.data.CandleStreamEvent
+import com.example.btcchart.data.binance.BinanceFuturesCandleRepository
+import com.example.btcchart.domain.BtcUsdt
+import com.example.btcchart.domain.Timeframe
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.launch
+import okhttp3.OkHttpClient
+import java.util.concurrent.TimeUnit
+
+/**
+ * Keeps the Binance stream and the sideway-retest detector alive in the background.
+ * The service is independent of the Activity/ViewModel so it survives when the UI goes away.
+ * Alerts monitor BTCUSDT on 1m for responsiveness, regardless of the chart timeframe.
+ */
+class SidewayAlertService : Service() {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val client by lazy {
+        OkHttpClient.Builder().pingInterval(20, TimeUnit.SECONDS).build()
+    }
+    private val repository by lazy { BinanceFuturesCandleRepository(client) }
+    private var job: Job? = null
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        SidewayAlertNotifier.createChannels(this)
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+        } else {
+            0
+        }
+        ServiceCompat.startForeground(
+            this,
+            SidewayAlertNotifier.MONITOR_ID,
+            SidewayAlertNotifier.monitorNotification(this),
+            type,
+        )
+        if (job == null) job = scope.launch { monitor() }
+        return START_STICKY
+    }
+
+    private suspend fun monitor() {
+        var lastAlertTime = 0L
+        repository.observeCandles(
+            BtcUsdt.EXCHANGE_SYMBOL,
+            Timeframe.M1,
+            BtcUsdt.historyLimit,
+        ).collect { event ->
+            if (event !is CandleStreamEvent.Candles || event.candles.isEmpty()) return@collect
+            val swing = swingTool(event.candles)
+            val alert = detectSidewayRetests(event.candles, swing.pacLow, swing.pacHigh)
+                .lastOrNull()
+                ?.takeIf { it.openTime > lastAlertTime }
+                ?: return@collect
+            lastAlertTime = alert.openTime
+            SidewayAlertNotifier.notifyAlert(this, alert)
+        }
+    }
+
+    override fun onDestroy() {
+        job?.cancel()
+        scope.cancel()
+        super.onDestroy()
+    }
+
+    companion object {
+        fun start(context: Context) {
+            ContextCompat.startForegroundService(
+                context,
+                Intent(context, SidewayAlertService::class.java),
+            )
+        }
+
+        fun stop(context: Context) {
+            context.stopService(Intent(context, SidewayAlertService::class.java))
+        }
+    }
+}
