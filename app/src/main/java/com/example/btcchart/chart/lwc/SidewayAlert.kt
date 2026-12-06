@@ -10,64 +10,99 @@ internal data class SidewayAlert(
     val price: Double,
 )
 
+/** Zones for drawing plus retest alerts, all aligned index-for-index with the candles. */
+internal data class SidewayAnalysis(
+    val upper: List<Double>,
+    val lower: List<Double>,
+    val alerts: List<SidewayAlert>,
+)
+
 /**
- * Detects a breakout from the PAC band followed by a successful retest of the breached edge.
- * One alert per breakout: re-entering the band or exceeding [retestWindowBars] resets the setup.
- * A retest touches the edge (within tolerance) while the close still holds outside the band.
+ * Pure price-action sideway detection: a rolling [lookback] window is sideways when its
+ * high/low span is at most [rangeRatio] of the low. A close outside the last zone starts a
+ * breakout; a retest of the breached edge within [retestWindowBars] fires one alert. The zone
+ * band is kept for drawing while it is valid and through the retest window, then cleared.
  */
-internal fun detectSidewayRetests(
+internal fun analyzeSideway(
     candles: List<Candle>,
-    pacLow: List<Double>,
-    pacHigh: List<Double>,
+    lookback: Int = 20,
+    rangeRatio: Double = 0.005,
     retestWindowBars: Int = 20,
     toleranceRatio: Double = 0.001,
-): List<SidewayAlert> {
+): SidewayAnalysis {
+    val size = candles.size
+    val upper = MutableList(size) { Double.NaN }
+    val lower = MutableList(size) { Double.NaN }
     val alerts = mutableListOf<SidewayAlert>()
-    var inZone = false
+    if (lookback < 2 || size < lookback) return SidewayAnalysis(upper, lower, alerts)
+
+    var zoneHigh = Double.NaN
+    var zoneLow = Double.NaN
     var direction: AlertDirection? = null
     var breakoutIndex = -1
 
-    candles.forEachIndexed { index, candle ->
-        val low = pacLow.getOrNull(index) ?: return@forEachIndexed
-        val high = pacHigh.getOrNull(index) ?: return@forEachIndexed
-        if (!low.isFinite() || !high.isFinite() || high <= low) return@forEachIndexed
-        val close = candle.close
-        val tolerance = (high - low) * toleranceRatio
+    for (i in lookback - 1 until size) {
+        val window = candles.subList(i - lookback + 1, i + 1)
+        val high = window.maxOf { it.high }
+        val low = window.minOf { it.low }
+        val isSideway = low > 0.0 && high > low && (high - low) / low <= rangeRatio
+        val candle = candles[i]
+
+        if (direction == null) {
+            if (isSideway) {
+                zoneHigh = high
+                zoneLow = low
+                upper[i] = high
+                lower[i] = low
+                continue
+            }
+            if (!zoneHigh.isNaN()) {
+                when {
+                    candle.close > zoneHigh -> {
+                        direction = AlertDirection.UP
+                        breakoutIndex = i
+                    }
+                    candle.close < zoneLow -> {
+                        direction = AlertDirection.DOWN
+                        breakoutIndex = i
+                    }
+                }
+            }
+        }
 
         val dir = direction
-        if (dir == null) {
-            if (close in low..high) {
-                inZone = true
-            } else if (inZone) {
-                direction = if (close > high) AlertDirection.UP else AlertDirection.DOWN
-                breakoutIndex = index
-            }
-            return@forEachIndexed
-        }
+        if (dir == null) continue
 
-        if (index - breakoutIndex > retestWindowBars) {
+        // Keep the frozen band visible through the retest window.
+        upper[i] = zoneHigh
+        lower[i] = zoneLow
+
+        if (i - breakoutIndex > retestWindowBars) {
             direction = null
-            inZone = false
-            return@forEachIndexed
+            zoneHigh = Double.NaN
+            zoneLow = Double.NaN
+            continue
         }
 
+        val tolerance = (zoneHigh - zoneLow) * toleranceRatio
         val retested = when (dir) {
-            AlertDirection.UP -> close >= high && candle.low <= high + tolerance
-            AlertDirection.DOWN -> close <= low && candle.high >= low - tolerance
+            AlertDirection.UP -> candle.close >= zoneHigh && candle.low <= zoneHigh + tolerance
+            AlertDirection.DOWN -> candle.close <= zoneLow && candle.high >= zoneLow - tolerance
         }
-        val returnedInside = close in low..high
+        val returnedInside = candle.close in zoneLow..zoneHigh
         when {
             retested -> {
-                alerts += SidewayAlert(candle.openTime, dir, close)
+                alerts += SidewayAlert(candle.openTime, dir, candle.close)
                 direction = null
-                inZone = true
+                zoneHigh = Double.NaN
+                zoneLow = Double.NaN
             }
             returnedInside -> {
                 direction = null
-                inZone = true
+                zoneHigh = Double.NaN
+                zoneLow = Double.NaN
             }
-            else -> Unit
         }
     }
-    return alerts
+    return SidewayAnalysis(upper, lower, alerts)
 }

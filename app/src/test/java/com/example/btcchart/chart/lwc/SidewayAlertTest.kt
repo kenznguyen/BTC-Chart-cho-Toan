@@ -7,72 +7,78 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SidewayAlertTest {
+    private val lookback = 4
+    private val window = 5L
+
+    @Test
+    fun narrowRangeDrawsZone() {
+        val candles = (1..lookback).map { c(it.toLong(), close = 100.0, low = 99.5, high = 100.5) }
+        val result = analyzeSideway(candles, lookback = lookback, rangeRatio = 0.02, retestWindowBars = window.toInt())
+        assertTrue(result.upper.last().isFinite())
+        assertTrue(result.lower.last().isFinite())
+        assertTrue(result.alerts.isEmpty())
+    }
+
+    @Test
+    fun wideRangeDrawsNothing() {
+        val candles = (1..lookback).map { c(it.toLong(), close = 100.0 + it * 10, low = 99.0, high = 101.0 + it * 10) }
+        val result = analyzeSideway(candles, lookback = lookback, rangeRatio = 0.02, retestWindowBars = window.toInt())
+        assertTrue(result.upper.all { it.isNaN() })
+        assertTrue(result.alerts.isEmpty())
+    }
+
     @Test
     fun upBreakoutThenRetestAlertsOnce() {
-        val candles = listOf(
-            c(1, close = 100.0, low = 99.0, high = 101.0),
-            c(2, close = 105.0, low = 104.0, high = 106.0), // breakout up
-            c(3, close = 104.5, low = 101.0, high = 105.0), // retest touches 101
-            c(4, close = 104.0, low = 100.5, high = 105.0), // would retest again: no duplicate
-        )
-        val alerts = detectSidewayRetests(candles, pacLow = List(4) { 95.0 }, pacHigh = List(4) { 101.0 })
-        assertEquals(1, alerts.size)
-        assertEquals(AlertDirection.UP, alerts.single().direction)
-        assertEquals(3L, alerts.single().openTime)
+        val candles = (1..lookback).map { c(it.toLong(), close = 100.0, low = 99.5, high = 100.5) } +
+            c(10, close = 103.0, low = 102.0, high = 104.0) +
+            c(11, close = 101.2, low = 100.4, high = 101.5) +
+            c(12, close = 101.0, low = 100.2, high = 101.2)
+        val result = analyzeSideway(candles, lookback = lookback, rangeRatio = 0.02, retestWindowBars = window.toInt())
+        assertEquals(1, result.alerts.size)
+        assertEquals(AlertDirection.UP, result.alerts.single().direction)
+        assertEquals(11L, result.alerts.single().openTime)
     }
 
     @Test
     fun downBreakoutThenRetest() {
-        val candles = listOf(
-            c(1, close = 100.0, low = 99.0, high = 101.0),
-            c(2, close = 95.0, low = 94.0, high = 96.0), // breakout down
-            c(3, close = 96.0, low = 95.0, high = 101.0), // retest of 99
-        )
-        val alerts = detectSidewayRetests(candles, pacLow = List(3) { 99.0 }, pacHigh = List(3) { 101.0 })
-        assertEquals(1, alerts.size)
-        assertEquals(AlertDirection.DOWN, alerts.single().direction)
+        val candles = (1..lookback).map { c(it.toLong(), close = 100.0, low = 99.5, high = 100.5) } +
+            c(10, close = 97.0, low = 96.0, high = 98.0) +
+            c(11, close = 98.8, low = 98.2, high = 99.6)
+        val result = analyzeSideway(candles, lookback = lookback, rangeRatio = 0.02, retestWindowBars = window.toInt())
+        assertEquals(1, result.alerts.size)
+        assertEquals(AlertDirection.DOWN, result.alerts.single().direction)
     }
 
     @Test
-    fun returningInsideCancelsTheSetup() {
-        val candles = listOf(
-            c(1, close = 100.0),
-            c(2, close = 105.0), // breakout
-            c(3, close = 100.5), // back inside
-            c(4, close = 104.0, low = 100.0), // touches but setup already cancelled
-        )
-        val alerts = detectSidewayRetests(candles, pacLow = List(4) { 95.0 }, pacHigh = List(4) { 101.0 })
-        assertTrue(alerts.isEmpty())
+    fun returningInsideCancels() {
+        val candles = (1..lookback).map { c(it.toLong(), close = 100.0, low = 99.5, high = 100.5) } +
+            c(10, close = 103.0, low = 102.0, high = 104.0) +
+            c(11, close = 100.0, low = 99.8, high = 100.2) +
+            c(12, close = 101.2, low = 100.4, high = 101.5)
+        val result = analyzeSideway(candles, lookback = lookback, rangeRatio = 0.02, retestWindowBars = window.toInt())
+        assertTrue(result.alerts.isEmpty())
     }
 
     @Test
-    fun windowExpiryCancelsTheSetup() {
-        val candles = listOf(
-            c(1, close = 100.0),
-            c(2, close = 105.0),
-        ) + (3..10).map { c(it.toLong(), close = 104.0) } +
-            c(11, close = 104.0, low = 100.0)
-        val alerts = detectSidewayRetests(
+    fun windowExpiryCancels() {
+        val candles = (1..lookback).map { c(it.toLong(), close = 100.0, low = 99.5, high = 100.5) } +
+            c(10, close = 103.0, low = 102.0, high = 104.0) +
+            (11..20).map { c(it.toLong(), close = 103.0, low = 102.0, high = 104.0) } +
+            c(21, close = 101.2, low = 100.4, high = 101.5)
+        val result = analyzeSideway(
             candles,
-            pacLow = List(candles.size) { 95.0 },
-            pacHigh = List(candles.size) { 101.0 },
-            retestWindowBars = 3,
+            lookback = lookback,
+            rangeRatio = 0.02,
+            retestWindowBars = window.toInt(),
         )
-        assertTrue(alerts.isEmpty())
-    }
-
-    @Test
-    fun noAlertWithoutAPriorInZoneCandle() {
-        val candles = listOf(c(1, close = 110.0), c(2, close = 104.0, low = 100.0))
-        val alerts = detectSidewayRetests(candles, pacLow = List(2) { 95.0 }, pacHigh = List(2) { 101.0 })
-        assertTrue(alerts.isEmpty())
+        assertTrue(result.alerts.isEmpty())
     }
 
     private fun c(
         openTime: Long,
         close: Double,
-        low: Double = close - 1.0,
-        high: Double = close + 1.0,
+        low: Double = close - 0.5,
+        high: Double = close + 0.5,
     ): Candle = Candle(
         symbol = "BTCUSDT",
         interval = Timeframe.M1,

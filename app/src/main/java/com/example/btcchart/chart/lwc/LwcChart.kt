@@ -44,6 +44,7 @@ private val DOWN = 0xFFEF5350.toInt().toIntColor()
 private val PAC = 0xFFF59E0B.toInt().toIntColor()
 private val SIGNAL = 0xFF475569.toInt().toIntColor()
 private val RSI_LINE = 0xFF7C3AED.toInt().toIntColor()
+private val ZONE = 0xFF3B82F6.toInt().toIntColor()
 
 internal fun SwingBarColor.toChartColor(): IntColor = when (this) {
     SwingBarColor.LIME -> 0xFF84CC16.toInt().toIntColor()
@@ -152,6 +153,7 @@ internal fun LwcChart(
         swingTool(ordered, settings.pacLength, settings.signalLength)
     }
     val rsi = remember(ordered, settings.rsiLength) { rsiSeries(ordered, settings.rsiLength) }
+    val sideway = remember(ordered) { analyzeSideway(ordered) }
     val lastClose = remember(lwcCandles) { lwcCandles.lastOrNull()?.close }
 
     Box(modifier) {
@@ -205,6 +207,8 @@ internal fun LwcChart(
                                 line("pacClose", PAC)
                                 line("pacHigh", PAC)
                                 line("signal", SIGNAL)
+                                line("zoneUpper", ZONE)
+                                line("zoneLower", ZONE)
                                 api.addPane(preserveEmptyPane = true) { pane ->
                                     rsiPane = pane
                                     pane.setStretchFactor(0.35f)
@@ -265,6 +269,8 @@ internal fun LwcChart(
         update("pacClose", swing.pacClose, sonic)
         update("pacHigh", swing.pacHigh, sonic)
         update("signal", swing.signalMA, sonic)
+        update("zoneUpper", sideway.upper, settings.alertEnabled)
+        update("zoneLower", sideway.lower, settings.alertEnabled)
         update("rsi", rsi, settings.rsiEnabled)
         rsiPane?.setStretchFactor(if (settings.rsiEnabled) 0.35f else 0f)
     }
