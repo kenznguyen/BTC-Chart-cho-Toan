@@ -19,7 +19,9 @@ import com.example.btcchart.domain.Candle
 import com.tradingview.lightweightcharts.api.chart.models.color.IntColor
 import com.tradingview.lightweightcharts.api.chart.models.color.toIntColor
 import com.tradingview.lightweightcharts.api.exception.ChartBridgeException
+import com.tradingview.lightweightcharts.api.interfaces.PaneApi
 import com.tradingview.lightweightcharts.api.interfaces.SeriesApi
+import com.tradingview.lightweightcharts.api.options.models.applyLineSeriesOptions
 import com.tradingview.lightweightcharts.api.options.models.candlestickSeriesOptions
 import com.tradingview.lightweightcharts.api.options.models.chartOptions
 import com.tradingview.lightweightcharts.api.options.models.layoutOptions
@@ -128,15 +130,17 @@ private fun ChartsView.applyDefaultRange(total: Int) {
  * crash the main thread. [resetRequest] is an incrementing token: any change resets to latest 80.
  */
 @Composable
-fun LwcChart(
+internal fun LwcChart(
     candles: List<Candle>,
     modifier: Modifier = Modifier,
     isLoading: Boolean = false,
     isEmpty: Boolean = false,
     resetRequest: Int = 0,
+    settings: IndicatorSettings = IndicatorSettings.Default,
     onError: (ChartBridgeException) -> Unit = {},
 ) {
     var chartsView by remember { mutableStateOf<ChartsView?>(null) }
+    var rsiPane by remember { mutableStateOf<PaneApi?>(null) }
     val series = remember { mutableMapOf<String, SeriesApi>() }
     var readyCount by remember { mutableIntStateOf(0) }
     var priceLine by remember { mutableStateOf<PriceLine?>(null) }
@@ -144,8 +148,10 @@ fun LwcChart(
 
     val ordered = remember(candles) { orderedCandles(candles) }
     val lwcCandles = remember(ordered) { toLwcCandles(ordered) }
-    val swing = remember(ordered) { swingTool(ordered) }
-    val rsi = remember(ordered) { rsiSeries(ordered) }
+    val swing = remember(ordered, settings.pacLength, settings.signalLength) {
+        swingTool(ordered, settings.pacLength, settings.signalLength)
+    }
+    val rsi = remember(ordered, settings.rsiLength) { rsiSeries(ordered, settings.rsiLength) }
     val lastClose = remember(lwcCandles) { lwcCandles.lastOrNull()?.close }
 
     Box(modifier) {
@@ -200,6 +206,7 @@ fun LwcChart(
                                 line("pacHigh", PAC)
                                 line("signal", SIGNAL)
                                 api.addPane(preserveEmptyPane = true) { pane ->
+                                    rsiPane = pane
                                     pane.setStretchFactor(0.35f)
                                     pane.addSeries(SeriesType.LINE, lineSeriesOptions { color = RSI_LINE }) { created ->
                                         created.createPriceLine(
@@ -236,15 +243,25 @@ fun LwcChart(
         }
     }
 
-    LaunchedEffect(readyCount, ordered) {
+    LaunchedEffect(readyCount, ordered, settings) {
         if (readyCount == 0) return@LaunchedEffect
-        series["candles"]?.setData(toCandlestickData(lwcCandles, swing.barColors))
-        series["candles"]?.setMarkers(toMarkers(lwcCandles, swing))
-        series["pacLow"]?.setData(toLineData(lwcCandles, swing.pacLow))
-        series["pacClose"]?.setData(toLineData(lwcCandles, swing.pacClose))
-        series["pacHigh"]?.setData(toLineData(lwcCandles, swing.pacHigh))
-        series["signal"]?.setData(toLineData(lwcCandles, swing.signalMA))
-        series["rsi"]?.setData(toLineData(lwcCandles, rsi))
+        val sonic = settings.sonicEnabled
+        val candlesSeries = series["candles"]
+        candlesSeries?.setData(
+            toCandlestickData(lwcCandles, if (sonic) swing.barColors else emptyList()),
+        )
+        candlesSeries?.setMarkers(if (sonic) toMarkers(lwcCandles, swing) else emptyList())
+        fun update(name: String, values: List<Double>, visible: Boolean) {
+            val target = series[name] ?: return
+            target.setData(toLineData(lwcCandles, values))
+            target.applyLineSeriesOptions { lineVisible = visible }
+        }
+        update("pacLow", swing.pacLow, sonic)
+        update("pacClose", swing.pacClose, sonic)
+        update("pacHigh", swing.pacHigh, sonic)
+        update("signal", swing.signalMA, sonic)
+        update("rsi", rsi, settings.rsiEnabled)
+        rsiPane?.setStretchFactor(if (settings.rsiEnabled) 0.35f else 0f)
     }
 
     // One price line per candle series, moved by applyOptions; createPriceLine is additive.

@@ -89,17 +89,21 @@ internal data class SwingToolResult(
 internal fun rsiSeries(candles: List<Candle>, length: Int = 14): List<Double> =
     IndicatorMath.rsi(candles.map { it.close }, length)
 
-internal fun swingTool(candles: List<Candle>): SwingToolResult {
+internal fun swingTool(
+    candles: List<Candle>,
+    pacLength: Int = 34,
+    signalLength: Int = 89,
+): SwingToolResult {
     val size = candles.size
     val close = candles.map { it.close }
     val open = candles.map { it.open }
     val high = candles.map { it.high }
     val low = candles.map { it.low }
 
-    val pacLow = IndicatorMath.ema(low, 34)
-    val pacClose = IndicatorMath.ema(close, 34)
-    val pacHigh = IndicatorMath.ema(high, 34)
-    val signalMA = IndicatorMath.ema(close, 89)
+    val pacLow = IndicatorMath.ema(low, pacLength)
+    val pacClose = IndicatorMath.ema(close, pacLength)
+    val pacHigh = IndicatorMath.ema(high, pacLength)
+    val signalMA = IndicatorMath.ema(close, signalLength)
 
     // Hull momentum drives nothing that is plotted except the barcolor fallback condition.
     val half = IndicatorMath.wma(close, 45)

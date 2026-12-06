@@ -9,27 +9,37 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.btcchart.R
+import com.example.btcchart.chart.lwc.IndicatorSettings
 import com.example.btcchart.chart.lwc.LwcChart
 import com.example.btcchart.chart.lwc.formatVolume
 import com.example.btcchart.chart.lwc.volume24h
@@ -70,7 +80,10 @@ fun ChartScreen(
     modifier: Modifier = Modifier,
 ) {
     val state by viewModel.uiState.collectAsState()
-    var resetRequest by remember { mutableIntStateOf(0) }
+    val context = LocalContext.current
+    var settings by remember { mutableStateOf(loadIndicatorSettings(context)) }
+    var showIndicators by remember { mutableStateOf(false) }
+    var resetRequest by remember { mutableStateOf(0) }
 
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner, viewModel) {
@@ -132,6 +145,9 @@ fun ChartScreen(
                     Text(stringResource(R.string.chart_retry))
                 }
             }
+            TextButton(onClick = { showIndicators = true }) {
+                Text(stringResource(R.string.chart_indicators))
+            }
         }
 
         TimeframeSelector(
@@ -146,6 +162,7 @@ fun ChartScreen(
             isEmpty = state.candles.isEmpty(),
             candles = state.candles,
             resetRequest = resetRequest,
+            settings = settings,
         )
 
         Row(
@@ -182,6 +199,80 @@ fun ChartScreen(
             }
         }
     }
+
+    if (showIndicators) {
+        IndicatorSheet(
+            initial = settings,
+            onDismiss = { showIndicators = false },
+            onApply = {
+                settings = it
+                saveIndicatorSettings(context, it)
+                showIndicators = false
+            },
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun IndicatorSheet(
+    initial: IndicatorSettings,
+    onDismiss: () -> Unit,
+    onApply: (IndicatorSettings) -> Unit,
+) {
+    var draft by remember { mutableStateOf(initial) }
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(),
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.chart_indicators),
+                style = MaterialTheme.typography.titleMedium,
+            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Switch(
+                    checked = draft.sonicEnabled,
+                    onCheckedChange = { draft = draft.copy(sonicEnabled = it) },
+                )
+                Text(stringResource(R.string.indicator_sonic))
+            }
+            LengthField(R.string.indicator_pac_length, draft.pacLength) {
+                draft = draft.copy(pacLength = it)
+            }
+            LengthField(R.string.indicator_signal_length, draft.signalLength) {
+                draft = draft.copy(signalLength = it)
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Switch(
+                    checked = draft.rsiEnabled,
+                    onCheckedChange = { draft = draft.copy(rsiEnabled = it) },
+                )
+                Text(stringResource(R.string.indicator_rsi))
+            }
+            LengthField(R.string.indicator_rsi_length, draft.rsiLength) {
+                draft = draft.copy(rsiLength = it)
+            }
+            Button(onClick = { onApply(draft.clamped()) }) {
+                Text(stringResource(R.string.indicator_apply))
+            }
+        }
+    }
+}
+
+@Composable
+private fun LengthField(labelRes: Int, value: Int, onChange: (Int) -> Unit) {
+    OutlinedTextField(
+        value = value.toString(),
+        onValueChange = { text -> text.toIntOrNull()?.let(onChange) },
+        label = { Text(stringResource(labelRes)) },
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+        singleLine = true,
+        modifier = Modifier.fillMaxWidth(),
+    )
 }
 
 private fun statusLabelRes(status: ChartStatus): Int = when (status) {
