@@ -1,5 +1,8 @@
 package com.example.btcchart.chart.lwc
 
+/** Which break/retest events should raise a notification. */
+internal enum class AlertMode { OFF, BREAKOUT, RETEST, BOTH }
+
 /** User-adjustable indicator configuration; chart-agnostic and persistable as a plain string. */
 internal data class IndicatorSettings(
     val sonicEnabled: Boolean = true,
@@ -8,8 +11,10 @@ internal data class IndicatorSettings(
     val signalLength: Int = 89,
     val rsiLength: Int = 14,
     val barColorsEnabled: Boolean = true,
-    val alertEnabled: Boolean = false,
+    val alertMode: AlertMode = AlertMode.OFF,
 ) {
+    val alertEnabled: Boolean get() = alertMode != AlertMode.OFF
+
     fun clamped(): IndicatorSettings = copy(
         pacLength = pacLength.coerceIn(MIN_LENGTH, MAX_LENGTH),
         signalLength = signalLength.coerceIn(MIN_LENGTH, MAX_LENGTH),
@@ -24,7 +29,8 @@ internal data class IndicatorSettings(
         rsiLength,
         true, // legacy Buy/Sell marker slot, kept so saved settings stay compatible
         barColorsEnabled,
-        alertEnabled,
+        alertEnabled, // legacy alert toggle slot
+        alertMode.name,
     ).joinToString(";")
 
     companion object {
@@ -34,7 +40,7 @@ internal data class IndicatorSettings(
 
         fun fromStorageString(value: String?): IndicatorSettings {
             val parts = value?.split(";") ?: return Default
-            if (parts.size !in 5..8) return Default
+            if (parts.size !in 5..9) return Default
             val sonic = parts[0].toBooleanStrictOrNull() ?: return Default
             val rsi = parts[1].toBooleanStrictOrNull() ?: return Default
             val pac = parts[2].toIntOrNull() ?: return Default
@@ -42,9 +48,12 @@ internal data class IndicatorSettings(
             val rsiLength = parts[4].toIntOrNull() ?: return Default
             // Slot 5 is the retired Buy/Sell marker toggle and is intentionally ignored.
             val barColors = parts.getOrNull(6)?.toBooleanStrictOrNull() ?: true
-            val alert = parts.getOrNull(7)?.toBooleanStrictOrNull() ?: false
+            val legacyAlert = parts.getOrNull(7)?.toBooleanStrictOrNull() ?: false
+            val mode = parts.getOrNull(8)?.let { name ->
+                runCatching { AlertMode.valueOf(name) }.getOrNull()
+            } ?: if (legacyAlert) AlertMode.RETEST else AlertMode.OFF
             return IndicatorSettings(
-                sonic, rsi, pac, signal, rsiLength, barColors, alert,
+                sonic, rsi, pac, signal, rsiLength, barColors, mode,
             ).clamped()
         }
     }

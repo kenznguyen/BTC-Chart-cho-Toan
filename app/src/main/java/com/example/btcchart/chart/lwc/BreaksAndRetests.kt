@@ -16,6 +16,7 @@ internal data class RetestAnalysis(
     val supportTop: List<Double>,
     val supportBottom: List<Double>,
     val alerts: List<SidewayAlert>,
+    val breakoutAlerts: List<SidewayAlert> = emptyList(),
 )
 
 private data class Box(val top: Double, val bottom: Double, val left: Int)
@@ -64,6 +65,7 @@ internal fun analyzeBreaksAndRetests(
     val supportTop = MutableList(size) { Double.NaN }
     val supportBottom = MutableList(size) { Double.NaN }
     val alerts = mutableListOf<SidewayAlert>()
+    val breakoutAlerts = mutableListOf<SidewayAlert>()
 
     var supportBox: Box? = null
     var resistanceBox: Box? = null
@@ -124,12 +126,24 @@ internal fun analyzeBreaksAndRetests(
             previousClose >= sBox.bottom && candle.close < sBox.bottom
         ) {
             supportBreakBar = i
+            breakoutAlerts += SidewayAlert(
+                candle.openTime,
+                AlertDirection.DOWN,
+                candle.close,
+                isBreakout = true,
+            )
         }
         val rBox = resistanceBox
         if (rBox != null && previousClose.isFinite() && resistanceBreakBar < 0 &&
             previousClose <= rBox.top && candle.close > rBox.top
         ) {
             resistanceBreakBar = i
+            breakoutAlerts += SidewayAlert(
+                candle.openTime,
+                AlertDirection.UP,
+                candle.close,
+                isBreakout = true,
+            )
         }
 
         if (sBox != null && supportBreakBar >= 0 &&
@@ -175,6 +189,7 @@ internal fun analyzeBreaksAndRetests(
         supportTop,
         supportBottom,
         alerts,
+        breakoutAlerts,
     )
 }
 

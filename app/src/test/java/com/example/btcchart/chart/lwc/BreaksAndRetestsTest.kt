@@ -79,6 +79,19 @@ class BreaksAndRetestsTest {
     }
 
     @Test
+    fun breakoutAlertsAreReportedSeparately() {
+        val candles = supportCandles() +
+            c(5, high = 102.0, low = 84.0, close = 85.0) +
+            (6..10).map { c(it, high = 88.0, low = 83.0, close = 84.0) }
+        val result = analyzeBreaksAndRetests(candles, config)
+        assertEquals(1, result.breakoutAlerts.size)
+        assertTrue(result.breakoutAlerts.single().isBreakout)
+        assertEquals(AlertDirection.DOWN, result.breakoutAlerts.single().direction)
+        assertEquals(5_000L, result.breakoutAlerts.single().openTime)
+        assertTrue(result.alerts.isEmpty())
+    }
+
+    @Test
     fun deeperRetestRearmsTheLimiter() {
         val candles = supportCandles() + listOf(
             c(5, high = 102.0, low = 84.0, close = 85.0),

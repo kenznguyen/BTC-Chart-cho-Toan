@@ -17,7 +17,7 @@ import java.util.Locale
 
 /** Two channels: a quiet persistent monitor channel and a high-importance alert channel. */
 internal object SidewayAlertNotifier {
-    const val MONITOR_CHANNEL = "sideway_monitor"
+    const val MONITOR_CHANNEL = "sideway_monitor_v2"
     const val ALERT_CHANNEL = "sideway_alerts_v2"
     const val MONITOR_ID = 1001
     private const val ALERT_ID = 1002
@@ -39,6 +39,8 @@ internal object SidewayAlertNotifier {
                 NotificationManager.IMPORTANCE_LOW,
             ).apply {
                 setLockscreenVisibility(Notification.VISIBILITY_PUBLIC)
+                setSound(null, null)
+                enableVibration(false)
             },
         )
         manager.createNotificationChannel(
@@ -90,15 +92,14 @@ internal object SidewayAlertNotifier {
             AlertDirection.UP -> context.getString(R.string.alert_direction_up)
             AlertDirection.DOWN -> context.getString(R.string.alert_direction_down)
         }
-        val text = context.getString(
-            R.string.alert_text,
-            direction,
-            String.format(Locale.US, "%.2f", alert.price),
-            rsi?.let { String.format(Locale.US, "%.2f", it) } ?: "—",
-        )
+        val priceText = String.format(Locale.US, "%.2f", alert.price)
+        val rsiText = rsi?.let { String.format(Locale.US, "%.2f", it) } ?: "—"
+        val titleRes = if (alert.isBreakout) R.string.alert_breakout_title else R.string.alert_title
+        val textRes = if (alert.isBreakout) R.string.alert_breakout_text else R.string.alert_text
+        val text = context.getString(textRes, direction, priceText, rsiText)
         val notification = NotificationCompat.Builder(context, ALERT_CHANNEL)
             .setSmallIcon(R.drawable.ic_launcher)
-            .setContentTitle(context.getString(R.string.alert_title))
+            .setContentTitle(context.getString(titleRes))
             .setContentText(text)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setSound(alertSound(context))

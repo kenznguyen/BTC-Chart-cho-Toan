@@ -48,6 +48,23 @@ class IndicatorSettingsTest {
     }
 
     @Test
+    fun alertModeRoundTripsAndLegacyBooleanMapsToRetest() {
+        listOf(AlertMode.OFF, AlertMode.BREAKOUT, AlertMode.RETEST, AlertMode.BOTH)
+            .forEach { mode ->
+                val settings = IndicatorSettings(alertMode = mode)
+                assertEquals(mode, IndicatorSettings.fromStorageString(settings.toStorageString()).alertMode)
+            }
+        assertEquals(
+            AlertMode.RETEST,
+            IndicatorSettings.fromStorageString("false;true;34;89;14;true;true;true").alertMode,
+        )
+        assertEquals(
+            AlertMode.OFF,
+            IndicatorSettings.fromStorageString("false;true;34;89;14;true;true;false").alertMode,
+        )
+    }
+
+    @Test
     fun barColorToggleRoundTrips() {
         val settings = IndicatorSettings(barColorsEnabled = false)
         val parsed = IndicatorSettings.fromStorageString(settings.toStorageString())

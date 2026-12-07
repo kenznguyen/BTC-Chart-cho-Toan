@@ -6,4 +6,5 @@ internal data class SidewayAlert(
     val openTime: Long,
     val direction: AlertDirection,
     val price: Double,
+    val isBreakout: Boolean = false,
 )

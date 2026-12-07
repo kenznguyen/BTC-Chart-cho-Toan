@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -46,6 +47,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.btcchart.R
+import com.example.btcchart.chart.lwc.AlertMode
 import com.example.btcchart.chart.lwc.IndicatorSettings
 import com.example.btcchart.chart.lwc.LwcChart
 import com.example.btcchart.chart.lwc.formatVolume
@@ -114,10 +116,10 @@ fun ChartScreen(
             }
         }
         if (pending != null) {
-            val next = pending.copy(alertEnabled = granted)
+            val next = if (granted) pending else pending.copy(alertMode = AlertMode.OFF)
             settings = next
             saveIndicatorSettings(context, next)
-            SidewayAlertService.start(context, state.selectedTimeframe, next.alertEnabled)
+            SidewayAlertService.start(context, state.selectedTimeframe, next.alertMode)
         }
     }
 
@@ -127,9 +129,9 @@ fun ChartScreen(
         }
     }
 
-    LaunchedEffect(state.selectedTimeframe, settings.alertEnabled, notificationReady) {
+    LaunchedEffect(state.selectedTimeframe, settings.alertMode, notificationReady) {
         if (notificationReady) {
-            SidewayAlertService.start(context, state.selectedTimeframe, settings.alertEnabled)
+            SidewayAlertService.start(context, state.selectedTimeframe, settings.alertMode)
         }
     }
 
@@ -264,7 +266,7 @@ fun ChartScreen(
                 }
             },
             onApply = { next ->
-                if (next.alertEnabled && !hasNotificationPermission(context)) {
+                if (next.alertMode != AlertMode.OFF && !hasNotificationPermission(context)) {
                     pendingAlert = next
                     permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                 } else {
@@ -273,7 +275,7 @@ fun ChartScreen(
                     SidewayAlertService.start(
                         context,
                         state.selectedTimeframe,
-                        next.alertEnabled,
+                        next.alertMode,
                     )
                 }
                 showIndicators = false
@@ -333,12 +335,18 @@ private fun IndicatorSheet(
             LengthField(R.string.indicator_rsi_length, draft.rsiLength) {
                 draft = draft.copy(rsiLength = it)
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Switch(
-                    checked = draft.alertEnabled,
-                    onCheckedChange = { draft = draft.copy(alertEnabled = it) },
-                )
-                Text(stringResource(R.string.indicator_alert))
+            Text(
+                text = stringResource(R.string.indicator_alert),
+                style = MaterialTheme.typography.labelMedium,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                alertModeOptions.forEach { (mode, label) ->
+                    FilterChip(
+                        selected = draft.alertMode == mode,
+                        onClick = { draft = draft.copy(alertMode = mode) },
+                        label = { Text(stringResource(label)) },
+                    )
+                }
             }
             Button(onClick = onTestNotification) {
                 Text(stringResource(R.string.indicator_test_notification))
@@ -361,6 +369,13 @@ private fun LengthField(labelRes: Int, value: Int, onChange: (Int) -> Unit) {
         modifier = Modifier.fillMaxWidth(),
     )
 }
+
+private val alertModeOptions = listOf(
+    AlertMode.OFF to R.string.alert_mode_off,
+    AlertMode.BREAKOUT to R.string.alert_mode_breakout,
+    AlertMode.RETEST to R.string.alert_mode_retest,
+    AlertMode.BOTH to R.string.alert_mode_both,
+)
 
 private fun statusLabelRes(status: ChartStatus): Int = when (status) {
     ChartStatus.LOADING -> R.string.chart_status_loading
