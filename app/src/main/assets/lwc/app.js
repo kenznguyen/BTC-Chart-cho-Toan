@@ -28,6 +28,7 @@
   var volumeSeries = null;
   var volumeAvgSeries = null;
   var volumePriceLines = [];
+  var volumeMarkers = null;
   var priceLine = null;
   var boxPrimitive = null;
   var retestMarkers = null;
@@ -164,6 +165,7 @@
       boxPrimitive = createBoxPrimitive();
       candleSeries.attachPrimitive(boxPrimitive);
       retestMarkers = LightweightCharts.createSeriesMarkers(candleSeries, []);
+      volumeMarkers = LightweightCharts.createSeriesMarkers(candleSeries, []);
 
       lines.pacLow = addLine(COLORS.pac, false);
       lines.pacClose = addLine(COLORS.pac, false);
@@ -271,28 +273,46 @@
 
       var volumes = payload.volumes || [];
       var averages = payload.volumeAvg || [];
+      var deviations = payload.volumeStd || [];
+      var flags = payload.volumeFlags || [];
+      var flagColors = [null, '#EAB308', '#F97316', '#A855F7'];
       volumeSeries.setData(volumes.map(function (value, i) {
+        var flag = flags[i] || 0;
         return {
           time: times[i],
           value: value,
-          color: candles[i][3] >= candles[i][0] ? '#22C55E' : '#EF4444'
+          color: flagColors[flag] ||
+            (candles[i][3] >= candles[i][0] ? '#22C55E' : '#EF4444')
         };
       }));
       volumeAvgSeries.setData(lineData(times, averages));
+      volumeMarkers.setMarkers(times.map(function (time, i) {
+        if (flags[i] !== 3) return null;
+        return {
+          time: time,
+          position: 'aboveBar',
+          shape: 'circle',
+          color: '#A855F7',
+          text: 'A'
+        };
+      }).filter(Boolean));
 
       volumePriceLines.forEach(function (line) { volumeSeries.removePriceLine(line); });
       volumePriceLines = [];
       var lastAverage = null;
+      var lastDeviation = null;
       for (var k = averages.length - 1; k >= 0; k--) {
         if (averages[k] !== null && averages[k] !== undefined) {
           lastAverage = averages[k];
+          lastDeviation = deviations[k];
           break;
         }
       }
       if (lastAverage !== null) {
-        [1, 2, 3].forEach(function (multiple) {
+        var sigma = lastDeviation || 0;
+        [0, 1.5, 2.5].forEach(function (multiple) {
           volumePriceLines.push(volumeSeries.createPriceLine({
-            price: lastAverage * multiple,
+            price: lastAverage + multiple * sigma,
             color: '#EAB308',
             lineWidth: 2,
             axisLabelVisible: false,

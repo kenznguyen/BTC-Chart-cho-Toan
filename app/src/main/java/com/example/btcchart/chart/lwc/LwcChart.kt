@@ -24,7 +24,10 @@ import com.example.btcchart.R
 import com.example.btcchart.chart.webview.ChartPayloadData
 import com.example.btcchart.chart.webview.LwcBridge
 import com.example.btcchart.chart.webview.buildChartPayload
+import com.example.btcchart.chart.webview.volumeAtr
+import com.example.btcchart.chart.webview.volumeSignalCodes
 import com.example.btcchart.chart.webview.volumeSma
+import com.example.btcchart.chart.webview.volumeStdDev
 import com.example.btcchart.domain.Candle
 
 internal data class ChartHost(val webView: WebView, val bridge: LwcBridge)
@@ -95,7 +98,14 @@ internal fun LwcChart(
         swingTool(ordered, settings.pacLength, settings.signalLength)
     }
     val rsi = remember(ordered, settings.rsiLength) { rsiSeries(ordered, settings.rsiLength) }
-    val volumeAverage = remember(lwcCandles) { volumeSma(lwcCandles.map { it.volume }) }
+    val volumeData = remember(lwcCandles) {
+        val volumes = lwcCandles.map { it.volume }
+        val average = volumeSma(volumes)
+        val deviation = volumeStdDev(volumes)
+        val atr = volumeAtr(lwcCandles)
+        val bodies = lwcCandles.map { kotlin.math.abs(it.close - it.open) }
+        Triple(average, deviation, volumeSignalCodes(volumes, average, deviation, atr, bodies))
+    }
     val retests = remember(ordered) { analyzeBreaksAndRetests(ordered) }
     val lastClose = remember(lwcCandles) { lwcCandles.lastOrNull()?.close }
 
@@ -134,7 +144,9 @@ internal fun LwcChart(
                 rsiVisible = settings.rsiEnabled,
                 boxesVisible = settings.alertEnabled,
                 barColorsEnabled = settings.sonicEnabled && settings.barColorsEnabled,
-                volumeAverage = volumeAverage,
+                volumeAverage = volumeData.first,
+                volumeDeviation = volumeData.second,
+                volumeFlags = volumeData.third,
                 lastClose = lastClose,
             ),
         )

@@ -44,6 +44,8 @@ class ChartPayloadTest {
                 boxesVisible = true,
                 barColorsEnabled = true,
                 volumeAverage = listOf(Double.NaN, 150.0),
+                volumeDeviation = listOf(Double.NaN, 50.0),
+                volumeFlags = listOf(0, 1),
                 lastClose = 11.0,
             ),
         )
@@ -51,6 +53,8 @@ class ChartPayloadTest {
         assertTrue(json.contains("\"times\":[1,2]"))
         assertTrue(json.contains("\"volumes\":[100.0,200.0]"))
         assertTrue(json.contains("\"volumeAvg\":[null,150.0]"))
+        assertTrue(json.contains("\"volumeStd\":[null,50.0]"))
+        assertTrue(json.contains("\"volumeFlags\":[0,1]"))
         assertTrue(json.contains("[10.0,11.0,9.0,10.5,4]")) // GREEN bar color
         assertTrue(json.contains("[10.5,12.0,10.0,11.0,5]")) // ORANGE bar color
         assertTrue(json.contains("\"pacLow\":[null,10.0]"))
@@ -64,10 +68,29 @@ class ChartPayloadTest {
     @Test
     fun volumeSmaStartsAfterTwentyBars() {
         val values = List(25) { 10.0 }
-        val sma = volumeSma(values, length = 21)
-        assertTrue(sma.take(20).all { it.isNaN() })
-        assertEquals(10.0, sma[20], 0.0)
+        val sma = volumeSma(values)
+        assertTrue(sma.take(19).all { it.isNaN() })
+        assertEquals(10.0, sma[19], 0.0)
         assertEquals(10.0, sma[24], 0.0)
+    }
+
+    @Test
+    fun volumeSignalCodesApplySpikeAndAbsorptionThresholds() {
+        val averages = List(4) { 100.0 }
+        val deviations = List(4) { 10.0 }
+        val atr = List(4) { 20.0 }
+        val volumes = listOf(100.0, 120.0, 130.0, 130.0)
+        val bodies = listOf(5.0, 5.0, 10.0, 3.0)
+        assertEquals(
+            listOf(0, 1, 2, 3),
+            volumeSignalCodes(volumes, averages, deviations, atr, bodies),
+        )
+    }
+
+    @Test
+    fun volumeStdDevIsPopulationDeviation() {
+        val deviation = volumeStdDev(listOf(10.0, 20.0), length = 2)
+        assertEquals(5.0, deviation[1], 0.0)
     }
 
     @Test

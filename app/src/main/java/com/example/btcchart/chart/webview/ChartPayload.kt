@@ -16,6 +16,8 @@ internal data class ChartPayloadData(
     val boxesVisible: Boolean,
     val barColorsEnabled: Boolean,
     val volumeAverage: List<Double>,
+    val volumeDeviation: List<Double>,
+    val volumeFlags: List<Int>,
     val lastClose: Double?,
 )
 
@@ -35,12 +37,61 @@ private fun StringBuilder.doubles(values: List<Double>) {
     append(']')
 }
 
-/** Simple moving average of volume (FxCanli uses a 21-period average). */
-internal fun volumeSma(values: List<Double>, length: Int = 21): List<Double> =
+/** Simple moving average used by the FxCanli-style volume logic (20 bars). */
+internal fun volumeSma(values: List<Double>, length: Int = 20): List<Double> =
     values.indices.map { i ->
         if (length <= 0 || i < length - 1) Double.NaN
         else values.subList(i - length + 1, i + 1).average()
     }
+
+/** Population standard deviation over the same window as [volumeSma]. */
+internal fun volumeStdDev(values: List<Double>, length: Int = 20): List<Double> =
+    values.indices.map { i ->
+        if (length <= 0 || i < length - 1) Double.NaN
+        else {
+            val window = values.subList(i - length + 1, i + 1)
+            val mean = window.average()
+            kotlin.math.sqrt(window.sumOf { (it - mean) * (it - mean) } / length)
+        }
+    }
+
+/** Wilder ATR over chart candles, aligned with the histogram inputs. */
+internal fun volumeAtr(candles: List<LwcCandle>, length: Int = 14): List<Double> {
+    val ranges = candles.indices.map { i ->
+        val c = candles[i]
+        val previousClose = if (i > 0) candles[i - 1].close else c.close
+        maxOf(c.high - c.low, kotlin.math.abs(c.high - previousClose), kotlin.math.abs(c.low - previousClose))
+    }
+    if (length <= 0 || ranges.size < length) return List(ranges.size) { Double.NaN }
+    val out = MutableList(ranges.size) { Double.NaN }
+    var previous = ranges.take(length).average()
+    out[length - 1] = previous
+    for (i in length until ranges.size) {
+        previous = (previous * (length - 1) + ranges[i]) / length
+        out[i] = previous
+    }
+    return out
+}
+
+/** 0 = normal, 1 = whale, 2 = ultra high, 3 = ultra high with absorption warning. */
+internal fun volumeSignalCodes(
+    volumes: List<Double>,
+    averages: List<Double>,
+    deviations: List<Double>,
+    atr: List<Double>,
+    bodies: List<Double>,
+): List<Int> = volumes.indices.map { i ->
+    val average = averages.getOrNull(i) ?: Double.NaN
+    val deviation = deviations.getOrNull(i) ?: Double.NaN
+    val range = atr.getOrNull(i) ?: Double.NaN
+    when {
+        !average.isFinite() || !deviation.isFinite() || !range.isFinite() -> 0
+        volumes[i] > average + 2.5 * deviation && bodies[i] < 0.3 * range -> 3
+        volumes[i] > average + 2.5 * deviation -> 2
+        volumes[i] > average + 1.5 * deviation -> 1
+        else -> 0
+    }
+}
 
 /** One continuous box edge pair; [from]/[to] are candle indices. */
 internal data class BoxSegment(
@@ -108,7 +159,14 @@ internal fun buildChartPayload(data: ChartPayloadData): String = buildString {
     numbers(data.candles.map { it.volume })
     append("],\"volumeAvg\":")
     doubles(data.volumeAverage)
-    append(",\"lines\":{")
+    append(",\"volumeStd\":")
+    doubles(data.volumeDeviation)
+    append(",\"volumeFlags\":[")
+    data.volumeFlags.forEachIndexed { i, flag ->
+        if (i > 0) append(',')
+        append(flag)
+    }
+    append("],\"lines\":{")
     append("\"pacLow\":"); doubles(data.swing.pacLow)
     append(",\"pacClose\":"); doubles(data.swing.pacClose)
     append(",\"pacHigh\":"); doubles(data.swing.pacHigh)
