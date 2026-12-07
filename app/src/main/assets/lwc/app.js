@@ -271,11 +271,14 @@
       var averages = payload.volumeAvg || [];
       var deviations = payload.volumeStd || [];
       var flags = payload.volumeFlags || [];
+      var flagColors = [null, '#EAB308', '#F97316', '#A855F7'];
       volumeSeries.setData(volumes.map(function (value, i) {
+        var flag = flags[i] || 0;
         return {
           time: times[i],
           value: value,
-          color: candles[i][3] >= candles[i][0] ? '#22C55E' : '#EF4444'
+          color: flagColors[flag] ||
+            (candles[i][3] >= candles[i][0] ? '#22C55E' : '#EF4444')
         };
       }));
       volumeAvgSeries.setData(lineData(times, averages));
