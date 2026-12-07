@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
@@ -106,6 +107,7 @@ fun ChartScreen(
         notificationReady = granted
         val pending = pendingAlert
         pendingAlert = null
+        val wantsNotification = pending != null || pendingTest
         if (pendingTest) {
             pendingTest = false
             if (granted) {
@@ -120,6 +122,9 @@ fun ChartScreen(
             settings = next
             saveIndicatorSettings(context, next)
             SidewayAlertService.start(context, state.selectedTimeframe, next.alertMode)
+        }
+        if (!granted && wantsNotification) {
+            Toast.makeText(context, R.string.alert_permission_denied, Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -145,7 +150,11 @@ fun ChartScreen(
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_PAUSE -> viewModel.onPause()
-                Lifecycle.Event.ON_RESUME -> viewModel.onResume()
+                Lifecycle.Event.ON_RESUME -> {
+                    viewModel.onResume()
+                    // The user may have granted or revoked the permission in system settings.
+                    notificationReady = hasNotificationPermission(context)
+                }
                 else -> Unit
             }
         }

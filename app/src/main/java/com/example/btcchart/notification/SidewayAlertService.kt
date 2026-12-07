@@ -14,7 +14,7 @@ import com.example.btcchart.chart.lwc.analyzeBreaksAndRetests
 import com.example.btcchart.chart.lwc.rsiSeries
 import com.example.btcchart.data.CandleStreamEvent
 import com.example.btcchart.data.ConnectionState
-import com.example.btcchart.data.binance.BinanceFuturesCandleRepository
+import com.example.btcchart.data.binance.SharedCandleStreams
 import com.example.btcchart.domain.BtcUsdt
 import com.example.btcchart.domain.Timeframe
 import com.example.btcchart.ui.loadIndicatorSettings
@@ -25,8 +25,6 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
-import okhttp3.OkHttpClient
-import java.util.concurrent.TimeUnit
 
 /**
  * Keeps the Binance stream and the break/retest detector alive in the background.
@@ -35,10 +33,8 @@ import java.util.concurrent.TimeUnit
  */
 class SidewayAlertService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val client by lazy {
-        OkHttpClient.Builder().pingInterval(20, TimeUnit.SECONDS).build()
-    }
-    private val repository by lazy { BinanceFuturesCandleRepository(client) }
+    // Shared with the chart so the process keeps one Binance connection per stream.
+    private val repository = SharedCandleStreams
     private var job: Job? = null
     private var activeInterval: Timeframe? = null
     private var alertMode = AlertMode.OFF
@@ -104,7 +100,11 @@ class SidewayAlertService : Service() {
             BtcUsdt.historyLimit,
         ).collect { event ->
             if (event is CandleStreamEvent.Connection) {
-                stale = event.state != ConnectionState.CONNECTED
+                stale = when (event.state) {
+                    ConnectionState.CONNECTED -> false
+                    ConnectionState.LOADING -> stale // not a disconnect, just no data yet
+                    else -> true
+                }
                 SidewayAlertNotifier.updateMonitor(this, latestPrice, latestRsi, stale)
                 return@collect
             }
