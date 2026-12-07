@@ -7,7 +7,6 @@ internal data class IndicatorSettings(
     val pacLength: Int = 34,
     val signalLength: Int = 89,
     val rsiLength: Int = 14,
-    val markersEnabled: Boolean = true,
     val barColorsEnabled: Boolean = true,
     val alertEnabled: Boolean = false,
 ) {
@@ -23,7 +22,7 @@ internal data class IndicatorSettings(
         pacLength,
         signalLength,
         rsiLength,
-        markersEnabled,
+        true, // legacy Buy/Sell marker slot, kept so saved settings stay compatible
         barColorsEnabled,
         alertEnabled,
     ).joinToString(";")
@@ -41,12 +40,11 @@ internal data class IndicatorSettings(
             val pac = parts[2].toIntOrNull() ?: return Default
             val signal = parts[3].toIntOrNull() ?: return Default
             val rsiLength = parts[4].toIntOrNull() ?: return Default
-            // Older formats predate the toggles: markers/bar colors on, alerts off.
-            val markers = parts.getOrNull(5)?.toBooleanStrictOrNull() ?: true
+            // Slot 5 is the retired Buy/Sell marker toggle and is intentionally ignored.
             val barColors = parts.getOrNull(6)?.toBooleanStrictOrNull() ?: true
             val alert = parts.getOrNull(7)?.toBooleanStrictOrNull() ?: false
             return IndicatorSettings(
-                sonic, rsi, pac, signal, rsiLength, markers, barColors, alert,
+                sonic, rsi, pac, signal, rsiLength, barColors, alert,
             ).clamped()
         }
     }

@@ -10,6 +10,7 @@ internal class LwcBridge(
     private val webView: WebView,
     private val onReady: () -> Unit,
     private val onError: (String) -> Unit,
+    private val onCrosshair: (Int) -> Unit,
 ) {
     private val handler = Handler(Looper.getMainLooper())
 
@@ -21,6 +22,11 @@ internal class LwcBridge(
     @JavascriptInterface
     fun error(message: String) {
         handler.post { onError(message) }
+    }
+
+    @JavascriptInterface
+    fun crosshair(index: Int) {
+        handler.post { onCrosshair(index) }
     }
 
     fun call(script: String) {

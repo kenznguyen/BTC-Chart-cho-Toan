@@ -42,17 +42,15 @@ class IndicatorSettingsTest {
     }
 
     @Test
-    fun legacyFivePartStringDefaultsMarkerAndBarColorOn() {
+    fun legacyFivePartStringDefaultsBarColorOn() {
         val parsed = IndicatorSettings.fromStorageString("true;true;34;89;14")
-        assertTrue(parsed.markersEnabled)
         assertTrue(parsed.barColorsEnabled)
     }
 
     @Test
-    fun markerAndBarColorTogglesRoundTrip() {
-        val settings = IndicatorSettings(markersEnabled = false, barColorsEnabled = false)
+    fun barColorToggleRoundTrips() {
+        val settings = IndicatorSettings(barColorsEnabled = false)
         val parsed = IndicatorSettings.fromStorageString(settings.toStorageString())
-        assertFalse(parsed.markersEnabled)
         assertFalse(parsed.barColorsEnabled)
     }
 }

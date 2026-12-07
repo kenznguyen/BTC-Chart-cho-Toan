@@ -32,7 +32,6 @@
     <string name="indicator_rsi">RSI</string>
     <string name="indicator_pac_length">PAC length</string>
     <string name="indicator_signal_length">Signal EMA length</string>
-    <string name="indicator_markers">Buy/Sell markers</string>
     <string name="indicator_bar_colors">Bar colors</string>
     <string name="indicator_rsi_length">RSI length</string>
     <string name="indicator_apply">Apply</string>

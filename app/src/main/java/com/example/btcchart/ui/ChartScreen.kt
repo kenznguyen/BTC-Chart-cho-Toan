@@ -284,13 +284,6 @@ private fun IndicatorSheet(
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Switch(
-                    checked = draft.markersEnabled,
-                    onCheckedChange = { draft = draft.copy(markersEnabled = it) },
-                )
-                Text(stringResource(R.string.indicator_markers))
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Switch(
                     checked = draft.barColorsEnabled,
                     onCheckedChange = { draft = draft.copy(barColorsEnabled = it) },
                 )

@@ -6,6 +6,8 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -19,6 +21,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.example.btcchart.R
 import com.example.btcchart.chart.webview.ChartPayloadData
@@ -29,6 +32,7 @@ import com.example.btcchart.chart.webview.volumeSignalCodes
 import com.example.btcchart.chart.webview.volumeSma
 import com.example.btcchart.chart.webview.volumeStdDev
 import com.example.btcchart.domain.Candle
+import java.util.Locale
 
 internal data class ChartHost(val webView: WebView, val bridge: LwcBridge)
 
@@ -36,6 +40,7 @@ private fun createChartHost(
     context: Context,
     onReady: () -> Unit,
     onError: (String) -> Unit,
+    onCrosshair: (Int) -> Unit,
 ): ChartHost {
     lateinit var bridge: LwcBridge
     val webView = WebView(context).apply {
@@ -43,7 +48,7 @@ private fun createChartHost(
         settings.domStorageEnabled = false
         settings.allowFileAccessFromFileURLs = true
         settings.allowUniversalAccessFromFileURLs = false
-        bridge = LwcBridge(this, onReady, onError)
+        bridge = LwcBridge(this, onReady, onError, onCrosshair)
         addJavascriptInterface(bridge, "AppBridge")
         webViewClient = object : WebViewClient() {
             override fun onReceivedError(
@@ -81,6 +86,7 @@ internal fun LwcChart(
     val context = LocalContext.current
     var readyCount by remember { mutableIntStateOf(0) }
     var webError by remember { mutableStateOf<String?>(null) }
+    var selectedIndex by remember { mutableIntStateOf(-1) }
     val host = remember {
         createChartHost(
             context = context,
@@ -89,6 +95,7 @@ internal fun LwcChart(
                 webError = message
                 onError(message)
             },
+            onCrosshair = { index -> selectedIndex = index },
         )
     }
 
@@ -98,6 +105,21 @@ internal fun LwcChart(
         swingTool(ordered, settings.pacLength, settings.signalLength)
     }
     val rsi = remember(ordered, settings.rsiLength) { rsiSeries(ordered, settings.rsiLength) }
+    val selectedText = remember(selectedIndex, rsi, lwcCandles) {
+        if (selectedIndex !in rsi.indices || selectedIndex !in lwcCandles.indices) {
+            null
+        } else {
+            val value = rsi[selectedIndex]
+            val volume = lwcCandles[selectedIndex].volume
+            String.format(
+                Locale.US,
+                "RSI %s · Vol %s",
+                if (value.isFinite()) String.format(Locale.US, "%.2f", value) else "—",
+                String.format(Locale.US, "%.0f", volume),
+            )
+        }
+    }
+
     val volumeData = remember(lwcCandles) {
         val volumes = lwcCandles.map { it.volume }
         val average = volumeSma(volumes)
@@ -114,6 +136,14 @@ internal fun LwcChart(
             modifier = Modifier.fillMaxSize(),
             factory = { host.webView },
         )
+
+        if (selectedText != null) {
+            Text(
+                text = selectedText,
+                style = MaterialTheme.typography.labelSmall,
+                modifier = Modifier.align(Alignment.TopStart).padding(4.dp),
+            )
+        }
 
         if (isEmpty || lwcCandles.isEmpty() || webError != null) {
             Text(

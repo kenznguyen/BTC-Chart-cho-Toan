@@ -27,9 +27,11 @@
   var rsiSeries = null;
   var volumeSeries = null;
   var volumeAvgSeries = null;
-  var volumePriceLines = [];
+  var rsiValueLine = null;
+  var volumeValueLine = null;
   var volumeMarkers = null;
   var priceLine = null;
+  var times = [];
   var boxPrimitive = null;
   var retestMarkers = null;
 
@@ -220,6 +222,12 @@
       });
       rsiPane.setStretchFactor(0.35);
 
+      chart.subscribeClick(function (param) {
+        if (param.time === undefined) return;
+        var index = times.indexOf(param.time);
+        if (index >= 0) AppBridge.crosshair(index);
+      });
+
       window.App = { update: update, setViewport: setViewport };
       AppBridge.ready();
     } catch (e) {
@@ -238,7 +246,7 @@
 
   function update(payload) {
     try {
-      var times = payload.times;
+      times = payload.times;
       var candles = payload.candles.map(function (c, i) {
         return {
           time: times[i],
@@ -297,33 +305,49 @@
         };
       }).filter(Boolean));
 
-      volumePriceLines.forEach(function (line) { volumeSeries.removePriceLine(line); });
-      volumePriceLines = [];
-      var lastAverage = null;
-      var lastDeviation = null;
-      for (var k = averages.length - 1; k >= 0; k--) {
-        if (averages[k] !== null && averages[k] !== undefined) {
-          lastAverage = averages[k];
-          lastDeviation = deviations[k];
+      if (volumeValueLine !== null) {
+        volumeSeries.removePriceLine(volumeValueLine);
+        volumeValueLine = null;
+      }
+      var lastVolume = null;
+      for (var k = volumes.length - 1; k >= 0; k--) {
+        if (volumes[k] !== undefined && isFinite(volumes[k])) {
+          lastVolume = volumes[k];
           break;
         }
       }
-      if (lastAverage !== null) {
-        var sigma = lastDeviation || 0;
-        [0, 1.5, 2.5].forEach(function (multiple) {
-          volumePriceLines.push(volumeSeries.createPriceLine({
-            price: lastAverage + multiple * sigma,
-            color: '#EAB308',
-            lineWidth: 2,
-            axisLabelVisible: false,
-            title: ''
-          }));
+      if (lastVolume !== null) {
+        volumeValueLine = volumeSeries.createPriceLine({
+          price: lastVolume,
+          color: '#EAB308',
+          axisLabelVisible: true,
+          title: 'Vol'
         });
       }
       volumeSeries.applyOptions({ visible: payload.visible.rsi });
       volumeAvgSeries.applyOptions({ visible: payload.visible.rsi });
 
-      rsiSeries.setData(lineData(times, payload.lines.rsi || []));
+      var rsiValues = payload.lines.rsi || [];
+      rsiSeries.setData(lineData(times, rsiValues));
+      if (rsiValueLine !== null) {
+        rsiSeries.removePriceLine(rsiValueLine);
+        rsiValueLine = null;
+      }
+      var lastRsi = null;
+      for (var r = rsiValues.length - 1; r >= 0; r--) {
+        if (rsiValues[r] !== null && rsiValues[r] !== undefined) {
+          lastRsi = rsiValues[r];
+          break;
+        }
+      }
+      if (lastRsi !== null) {
+        rsiValueLine = rsiSeries.createPriceLine({
+          price: lastRsi,
+          color: COLORS.rsi,
+          axisLabelVisible: true,
+          title: 'RSI'
+        });
+      }
       rsiSeries.applyOptions({ visible: payload.visible.rsi });
       rsiPane.setStretchFactor(payload.visible.rsi ? 0.35 : 0);
 
