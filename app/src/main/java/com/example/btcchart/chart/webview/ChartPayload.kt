@@ -1,5 +1,6 @@
 package com.example.btcchart.chart.webview
 
+import com.example.btcchart.chart.lwc.AlertMode
 import com.example.btcchart.chart.lwc.LwcCandle
 import com.example.btcchart.chart.lwc.RetestAnalysis
 import com.example.btcchart.chart.lwc.SwingBarColor
@@ -19,6 +20,7 @@ internal data class ChartPayloadData(
     val volumeDeviation: List<Double>,
     val volumeFlags: List<Int>,
     val lastClose: Double?,
+    val alertMode: AlertMode,
 )
 
 private fun StringBuilder.numbers(values: List<Number>) {
@@ -190,13 +192,20 @@ internal fun buildChartPayload(data: ChartPayloadData): String = buildString {
     append("],\"labels\":[")
     var firstLabel = true
     val indices = data.candles.map { it.time }.withIndex().associate { (i, time) -> time to i }
-    data.retests.alerts.forEach { alert ->
-        val index = indices[alert.openTime]
-        if (index != null) {
-            if (!firstLabel) append(',')
-            firstLabel = false
-            append('[').append(index).append(",2]") // 2 = confirmed retest
+    val showRetests = data.alertMode == AlertMode.RETEST || data.alertMode == AlertMode.BOTH
+    val showBreakouts = data.alertMode == AlertMode.BREAKOUT || data.alertMode == AlertMode.BOTH
+    val labels = buildList {
+        if (showRetests) {
+            data.retests.alerts.forEach { alert -> indices[alert.openTime]?.let { add(it to 2) } } // 2 = Re
         }
+        if (showBreakouts) {
+            data.retests.breakoutAlerts.forEach { alert -> indices[alert.openTime]?.let { add(it to 1) } } // 1 = Br
+        }
+    }.sortedWith(compareBy({ it.first }, { it.second }))
+    labels.forEach { (index, code) ->
+        if (!firstLabel) append(',')
+        firstLabel = false
+        append('[').append(index).append(',').append(code).append(']')
     }
     append("],\"lastClose\":")
     if (data.lastClose != null && data.lastClose.isFinite()) {

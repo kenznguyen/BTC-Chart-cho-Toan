@@ -8,20 +8,28 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -312,67 +320,77 @@ private fun IndicatorSheet(
         sheetState = rememberModalBottomSheetState(),
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
         ) {
             Text(
                 text = stringResource(R.string.chart_indicators),
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleLarge,
+                modifier = Modifier.padding(top = 4.dp, bottom = 12.dp),
             )
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Switch(
-                    checked = draft.sonicEnabled,
-                    onCheckedChange = { draft = draft.copy(sonicEnabled = it) },
-                )
-                Text(stringResource(R.string.indicator_sonic))
-            }
-            LengthField(R.string.indicator_pac_length, draft.pacLength) {
-                draft = draft.copy(pacLength = it)
-            }
-            LengthField(R.string.indicator_signal_length, draft.signalLength) {
-                draft = draft.copy(signalLength = it)
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Switch(
-                    checked = draft.barColorsEnabled,
-                    onCheckedChange = { draft = draft.copy(barColorsEnabled = it) },
-                )
-                Text(stringResource(R.string.indicator_bar_colors))
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Switch(
-                    checked = draft.rsiEnabled,
-                    onCheckedChange = { draft = draft.copy(rsiEnabled = it) },
-                )
-                Text(stringResource(R.string.indicator_rsi))
-            }
-            LengthField(R.string.indicator_rsi_length, draft.rsiLength) {
-                draft = draft.copy(rsiLength = it)
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Switch(
-                    checked = draft.boxesEnabled,
-                    onCheckedChange = { draft = draft.copy(boxesEnabled = it) },
-                )
-                Text(stringResource(R.string.indicator_boxes))
-            }
-            Text(
-                text = stringResource(R.string.indicator_alert),
-                style = MaterialTheme.typography.labelMedium,
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                alertModeOptions.forEach { (mode, label) ->
-                    FilterChip(
-                        selected = draft.alertMode == mode,
-                        onClick = { draft = draft.copy(alertMode = mode) },
-                        label = { Text(stringResource(label)) },
-                    )
+            Column(
+                modifier = Modifier
+                    .weight(1f, fill = false)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                SectionTitle(R.string.indicator_section_swing)
+                ToggleRow(R.string.indicator_sonic, draft.sonicEnabled) {
+                    draft = draft.copy(sonicEnabled = it)
                 }
+                LengthRow(R.string.indicator_pac_length, draft.pacLength) {
+                    draft = draft.copy(pacLength = it)
+                }
+                LengthRow(R.string.indicator_signal_length, draft.signalLength) {
+                    draft = draft.copy(signalLength = it)
+                }
+                ToggleRow(R.string.indicator_bar_colors, draft.barColorsEnabled) {
+                    draft = draft.copy(barColorsEnabled = it)
+                }
+
+                HorizontalDivider(Modifier.padding(vertical = 4.dp))
+
+                SectionTitle(R.string.indicator_section_rsi)
+                ToggleRow(R.string.indicator_rsi, draft.rsiEnabled) {
+                    draft = draft.copy(rsiEnabled = it)
+                }
+                LengthRow(R.string.indicator_rsi_length, draft.rsiLength) {
+                    draft = draft.copy(rsiLength = it)
+                }
+
+                HorizontalDivider(Modifier.padding(vertical = 4.dp))
+
+                SectionTitle(R.string.indicator_section_box)
+                ToggleRow(R.string.indicator_boxes, draft.boxesEnabled) {
+                    draft = draft.copy(boxesEnabled = it)
+                }
+
+                HorizontalDivider(Modifier.padding(vertical = 4.dp))
+
+                SectionTitle(R.string.indicator_section_alerts)
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    alertModeOptions.forEach { (mode, label) ->
+                        FilterChip(
+                            selected = draft.alertMode == mode,
+                            onClick = { draft = draft.copy(alertMode = mode) },
+                            label = { Text(stringResource(label)) },
+                        )
+                    }
+                }
+                OutlinedButton(
+                    onClick = onTestNotification,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(stringResource(R.string.indicator_test_notification))
+                }
+                Spacer(Modifier.height(8.dp))
             }
-            Button(onClick = onTestNotification) {
-                Text(stringResource(R.string.indicator_test_notification))
-            }
-            Button(onClick = { onApply(draft.clamped()) }) {
+            Button(
+                onClick = { onApply(draft.clamped()) },
+                modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+            ) {
                 Text(stringResource(R.string.indicator_apply))
             }
         }
@@ -380,15 +398,52 @@ private fun IndicatorSheet(
 }
 
 @Composable
-private fun LengthField(labelRes: Int, value: Int, onChange: (Int) -> Unit) {
-    OutlinedTextField(
-        value = value.toString(),
-        onValueChange = { text -> text.toIntOrNull()?.let(onChange) },
-        label = { Text(stringResource(labelRes)) },
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-        singleLine = true,
-        modifier = Modifier.fillMaxWidth(),
+private fun SectionTitle(labelRes: Int) {
+    Text(
+        text = stringResource(labelRes),
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.primary,
     )
+}
+
+@Composable
+private fun ToggleRow(labelRes: Int, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onChange(!checked) }
+            .padding(vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = stringResource(labelRes),
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.weight(1f),
+        )
+        Switch(checked = checked, onCheckedChange = onChange)
+    }
+}
+
+@Composable
+private fun LengthRow(labelRes: Int, value: Int, onChange: (Int) -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(
+            text = stringResource(labelRes),
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.weight(1f),
+        )
+        OutlinedTextField(
+            value = value.toString(),
+            onValueChange = { text -> text.toIntOrNull()?.let(onChange) },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            singleLine = true,
+            modifier = Modifier.width(110.dp),
+        )
+    }
 }
 
 private val alertModeOptions = listOf(

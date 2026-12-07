@@ -34,7 +34,21 @@
   var priceLine = null;
   var times = [];
   var boxPrimitive = null;
-  var retestMarkers = null;
+  var alertMarkers = null;
+  var dailyBars = false;
+
+  function pad2(value) {
+    return (value < 10 ? '0' : '') + value;
+  }
+
+  // Short axis labels: dates for daily bars (and at midnight), clock time otherwise.
+  function formatTimeTick(time) {
+    var d = new Date(time * 1000);
+    if (dailyBars || (d.getHours() === 0 && d.getMinutes() === 0)) {
+      return d.getDate() + '/' + (d.getMonth() + 1);
+    }
+    return pad2(d.getHours()) + ':' + pad2(d.getMinutes());
+  }
 
   window.onerror = function (message, source, line) {
     AppBridge.error(String(message) + ' @' + line);
@@ -153,7 +167,13 @@
         height: window.innerHeight,
         autoSize: false,
         layout: { textColor: '#1F2937' },
-        timeScale: { timeVisible: true, secondsVisible: false }
+        timeScale: {
+          visible: true,
+          borderVisible: true,
+          timeVisible: true,
+          secondsVisible: false,
+          tickMarkFormatter: formatTimeTick
+        }
       });
       candleSeries = chart.addSeries(LightweightCharts.CandlestickSeries, {
         upColor: COLORS.up,
@@ -167,7 +187,7 @@
       });
       boxPrimitive = createBoxPrimitive();
       candleSeries.attachPrimitive(boxPrimitive);
-      retestMarkers = LightweightCharts.createSeriesMarkers(candleSeries, []);
+      alertMarkers = LightweightCharts.createSeriesMarkers(candleSeries, []);
       volumeMarkers = LightweightCharts.createSeriesMarkers(candleSeries, []);
 
       lines.pacLow = addLine(COLORS.pac, false);
@@ -231,6 +251,7 @@
   function update(payload) {
     try {
       times = payload.times;
+      dailyBars = times.length > 1 && (times[1] - times[0]) >= 86400;
       var candles = payload.candles.map(function (c, i) {
         return {
           time: times[i],
@@ -242,13 +263,14 @@
         };
       });
       candleSeries.setData(candles);
-      retestMarkers.setMarkers(payload.labels.map(function (label) {
+      alertMarkers.setMarkers(payload.labels.map(function (label) {
+        var breakout = label[1] === 1;
         return {
           time: times[label[0]],
-          position: 'aboveBar',
+          position: breakout ? 'aboveBar' : 'belowBar',
           shape: 'circle',
-          color: COLORS.axis,
-          text: 'Re'
+          color: breakout ? COLORS.resistance : COLORS.axis,
+          text: breakout ? 'Br' : 'Re'
         };
       }));
 

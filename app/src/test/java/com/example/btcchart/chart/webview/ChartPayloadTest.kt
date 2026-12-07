@@ -1,6 +1,7 @@
 package com.example.btcchart.chart.webview
 
 import com.example.btcchart.chart.lwc.AlertDirection
+import com.example.btcchart.chart.lwc.AlertMode
 import com.example.btcchart.chart.lwc.LwcCandle
 import com.example.btcchart.chart.lwc.RetestAnalysis
 import com.example.btcchart.chart.lwc.SidewayAlert
@@ -47,6 +48,7 @@ class ChartPayloadTest {
                 volumeDeviation = listOf(Double.NaN, 50.0),
                 volumeFlags = listOf(0, 1),
                 lastClose = 11.0,
+                alertMode = AlertMode.RETEST,
             ),
         )
 
@@ -63,6 +65,53 @@ class ChartPayloadTest {
         assertTrue(json.contains("\"boxes\":[[1,1,1,12.0,11.5],[0,1,1,9.5,9.0]]"))
         assertTrue(json.contains("\"labels\":[[1,2]]"))
     }
+
+    @Test
+    fun labelsFollowAlertMode() {
+        val candles = (1..3).map { LwcCandle(it * 1_000L, 10.0, 11.0, 9.0, 10.5, 100.0) }
+        val retests = RetestAnalysis(
+            resistanceTop = List(3) { Double.NaN },
+            resistanceBottom = List(3) { Double.NaN },
+            supportTop = List(3) { Double.NaN },
+            supportBottom = List(3) { Double.NaN },
+            alerts = listOf(SidewayAlert(2_000L, AlertDirection.DOWN, 9.0)),
+            breakoutAlerts = listOf(SidewayAlert(3_000L, AlertDirection.UP, 11.0)),
+        )
+        fun labels(mode: AlertMode): String =
+            payload(candles, retests, mode).substringAfter("\"labels\":").substringBefore(",\"lastClose\"")
+
+        assertEquals("[]", labels(AlertMode.OFF))
+        assertEquals("[[2,1]]", labels(AlertMode.BREAKOUT))
+        assertEquals("[[1,2]]", labels(AlertMode.RETEST))
+        assertEquals("[[1,2],[2,1]]", labels(AlertMode.BOTH))
+    }
+
+    private fun payload(candles: List<LwcCandle>, retests: RetestAnalysis, mode: AlertMode): String =
+        buildChartPayload(
+            ChartPayloadData(
+                candles = candles,
+                swing = SwingToolResult(
+                    signalMA = List(candles.size) { Double.NaN },
+                    pacLow = List(candles.size) { Double.NaN },
+                    pacClose = List(candles.size) { Double.NaN },
+                    pacHigh = List(candles.size) { Double.NaN },
+                    buy = List(candles.size) { false },
+                    sell = List(candles.size) { false },
+                    barColors = List(candles.size) { SwingBarColor.GREEN },
+                ),
+                rsi = List(candles.size) { Double.NaN },
+                retests = retests,
+                pacVisible = true,
+                rsiVisible = true,
+                boxesVisible = true,
+                barColorsEnabled = true,
+                volumeAverage = List(candles.size) { Double.NaN },
+                volumeDeviation = List(candles.size) { Double.NaN },
+                volumeFlags = List(candles.size) { 0 },
+                lastClose = null,
+                alertMode = mode,
+            ),
+        )
 
     @Test
     fun volumeSmaStartsAfterTwentyBars() {

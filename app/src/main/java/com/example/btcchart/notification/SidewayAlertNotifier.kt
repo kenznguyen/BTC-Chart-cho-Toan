@@ -19,12 +19,10 @@ import java.util.concurrent.atomic.AtomicInteger
 /** Two channels: a quiet persistent monitor channel and a high-importance alert channel. */
 internal object SidewayAlertNotifier {
     const val MONITOR_CHANNEL = "sideway_monitor_v2"
-    const val ALERT_CHANNEL = "sideway_alerts_v3"
+    const val ALERT_CHANNEL = "sideway_alerts_v4"
     const val MONITOR_ID = 1001
     private val alertIds = AtomicInteger(2_000)
-    private val VIBRATION = longArrayOf(
-        0, 400, 100, 400, 100, 400, 100, 400, 100, 400, 100, 400,
-    )
+    private val VIBRATION = longArrayOf(0, 250, 150, 250, 150, 250)
 
     private fun alertSound(context: Context): Uri =
         Uri.parse("android.resource://${context.packageName}/${R.raw.alert_beep}")

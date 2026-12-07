@@ -184,6 +184,7 @@ internal fun LwcChart(
                 volumeDeviation = volumeData.second,
                 volumeFlags = volumeData.third,
                 lastClose = lastClose,
+                alertMode = settings.alertMode,
             ),
         )
         host.bridge.call("App.update($payload)")

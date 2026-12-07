@@ -35,7 +35,10 @@
     <string name="indicator_apply">Apply</string>
     <string name="indicator_test_notification">Test notification</string>
     <string name="indicator_boxes">Show sideway box</string>
-    <string name="indicator_alert">Alert type</string>
+    <string name="indicator_section_swing">Swing Tool</string>
+    <string name="indicator_section_rsi">RSI</string>
+    <string name="indicator_section_box">Sideway box</string>
+    <string name="indicator_section_alerts">Alerts</string>
     <string name="alert_mode_off">Off</string>
     <string name="alert_mode_breakout">Breakout</string>
     <string name="alert_mode_retest">Retest</string>
