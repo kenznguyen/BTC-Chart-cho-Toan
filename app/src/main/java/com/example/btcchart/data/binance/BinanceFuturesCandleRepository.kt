@@ -98,6 +98,7 @@ internal class BinanceFuturesCandleRepository(
         val signals = Channel<SocketSignal>(64, BufferOverflow.DROP_OLDEST)
         val snapshotLimit = maxOf(historyLimit, MAX_SNAPSHOT)
         var socket: CandleTransport.StreamHandle? = null
+        var closed = false
         var snapshot: List<Candle> = emptyList()
         var hasSnapshot = false
         var attempt = 0
@@ -124,9 +125,17 @@ internal class BinanceFuturesCandleRepository(
         }
 
         fun applyLiveCandle(candle: Candle) {
-            val previous = snapshot
-            val merged = CandleMerger.merge(previous, listOf(candle))
-            publishSnapshot(merged)
+            // The exchange's live event is authoritative: drop a REST row wrongly marked
+            // closed (device clock skew) so the current candle keeps updating.
+            val previous = if (candle.isClosed) {
+                snapshot
+            } else {
+                snapshot.filterNot {
+                    it.isClosed && it.symbol == candle.symbol &&
+                        it.interval == candle.interval && it.openTime == candle.openTime
+                }
+            }
+            publishSnapshot(CandleMerger.merge(previous, listOf(candle)))
         }
 
         fun listenerFor(gen: Long) = object : CandleTransport.StreamListener {
@@ -160,99 +169,111 @@ internal class BinanceFuturesCandleRepository(
             try {
                 trySend(CandleStreamEvent.Connection(ConnectionState.LOADING))
                 while (isActive) {
-                    when (val result = transport.fetchKlines(symbol, interval, historyLimit, nowMs())) {
-                        is CandleFetchResult.Failure -> {
-                            consecutiveFailures++
-                            val terminal = !result.retryable ||
-                                consecutiveFailures >= maxConsecutiveFailures
-                            reportFailure(result.message, retryable = !terminal)
-                            if (terminal) return
-                            delay(backoff())
-                            attempt++
-                            continue
-                        }
-
-                        is CandleFetchResult.Success -> {
-                            val now = nowMs()
-                            val rows = result.rows.mapNotNull { row ->
-                                BinanceKlineMapper.fromRestKline(symbol, interval, row, now)
-                            }
-                            publishSnapshot(CandleMerger.merge(snapshot, rows))
-                        }
-                    }
-
-                    val gen = ++generation
-                    val handle = transport.openKlineStream(symbol, interval, listenerFor(gen))
-                    socket = handle
-                    while (isActive) {
-                        val signal = signals.receive()
-                        if (signal.generation != gen) continue // late event from an old socket
-                        when (signal) {
-                            is SocketSignal.Opened -> {
-                                // A socket that opens and instantly closes must still count as a failure.
-                                trySend(CandleStreamEvent.Connection(ConnectionState.CONNECTED))
-                            }
-
-                            is SocketSignal.Kline -> {
-                                val candle = BinanceKlineMapper.fromWebSocketKline(
-                                    signal.event,
-                                    symbol,
-                                    interval,
-                                ) ?: continue // malformed/foreign event: keep last valid candles
-                                applyLiveCandle(candle)
-                                attempt = 0
-                                consecutiveFailures = 0
-                            }
-
-                            is SocketSignal.Closed -> {
+                    try {
+                        when (val result = transport.fetchKlines(symbol, interval, historyLimit, nowMs())) {
+                            is CandleFetchResult.Failure -> {
                                 consecutiveFailures++
-                                val terminal = consecutiveFailures >= maxConsecutiveFailures
-                                reportFailure("WebSocket closed (${signal.code})", retryable = !terminal)
-                                handle.close()
-                                socket = null
-                                if (terminal) return
-                                delay(backoff())
-                                attempt++
-                                break
-                            }
-
-                            is SocketSignal.Failed -> {
-                                consecutiveFailures++
-                                val terminal = !signal.retryable ||
+                                val terminal = !result.retryable ||
                                     consecutiveFailures >= maxConsecutiveFailures
-                                reportFailure(signal.message, retryable = !terminal)
-                                handle.close()
-                                socket = null
+                                reportFailure(result.message, retryable = !terminal)
                                 if (terminal) return
                                 delay(backoff())
                                 attempt++
-                                break
+                                continue
+                            }
+
+                            is CandleFetchResult.Success -> {
+                                val now = nowMs()
+                                val rows = result.rows.mapNotNull { row ->
+                                    BinanceKlineMapper.fromRestKline(symbol, interval, row, now)
+                                }
+                                publishSnapshot(CandleMerger.merge(snapshot, rows))
                             }
                         }
+
+                        val gen = ++generation
+                        val handle = transport.openKlineStream(symbol, interval, listenerFor(gen))
+                        if (closed || !isActive) {
+                            handle.close()
+                            return
+                        }
+                        socket = handle
+                        while (isActive) {
+                            val signal = signals.receive()
+                            if (signal.generation != gen) continue // late event from an old socket
+                            when (signal) {
+                                is SocketSignal.Opened -> {
+                                    // A socket that opens and instantly closes must still count as a failure.
+                                    trySend(CandleStreamEvent.Connection(ConnectionState.CONNECTED))
+                                }
+
+                                is SocketSignal.Kline -> {
+                                    val candle = BinanceKlineMapper.fromWebSocketKline(
+                                        signal.event,
+                                        symbol,
+                                        interval,
+                                    ) ?: continue // malformed/foreign event: keep last valid candles
+                                    applyLiveCandle(candle)
+                                    attempt = 0
+                                    consecutiveFailures = 0
+                                }
+
+                                is SocketSignal.Closed -> {
+                                    consecutiveFailures++
+                                    val terminal = consecutiveFailures >= maxConsecutiveFailures
+                                    reportFailure("WebSocket closed (${signal.code})", retryable = !terminal)
+                                    handle.close()
+                                    socket = null
+                                    if (terminal) return
+                                    delay(backoff())
+                                    attempt++
+                                    break
+                                }
+
+                                is SocketSignal.Failed -> {
+                                    consecutiveFailures++
+                                    val terminal = !signal.retryable ||
+                                        consecutiveFailures >= maxConsecutiveFailures
+                                    reportFailure(signal.message, retryable = !terminal)
+                                    handle.close()
+                                    socket = null
+                                    if (terminal) return
+                                    delay(backoff())
+                                    attempt++
+                                    break
+                                }
+                            }
+                        }
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (unexpected: Throwable) {
+                        consecutiveFailures++
+                        val terminal = consecutiveFailures >= maxConsecutiveFailures
+                        reportFailure(
+                            unexpected.message ?: "Candle stream failed",
+                            retryable = !terminal,
+                        )
+                        if (terminal) return
+                        delay(backoff())
+                        attempt++
                     }
                 }
             } catch (cancelled: CancellationException) {
                 // Collector cancellation is normal; awaitClose/finally owns cleanup.
-            } catch (unexpected: Throwable) {
-                trySend(
-                    CandleStreamEvent.Error(
-                        unexpected.message ?: "Candle stream failed",
-                        retryable = true,
-                    ),
-                )
-                trySend(CandleStreamEvent.Connection(connectionState(retryable = true)))
             }
         }
 
         val loop = launch { runLoop() }
         try {
             awaitClose {
+                closed = true
                 loop.cancel()
                 socket?.close()
                 socket = null
                 signals.close()
             }
         } finally {
+            closed = true
             loop.cancel()
             socket?.close()
             socket = null

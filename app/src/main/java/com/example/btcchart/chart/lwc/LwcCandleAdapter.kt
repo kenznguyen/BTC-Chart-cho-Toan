@@ -30,7 +30,3 @@ internal fun toLwcCandle(candle: Candle): LwcCandle =
 /** Ordered candles as chart values, non-finite filtered, no volume in the price series. */
 internal fun toLwcCandles(candles: List<Candle>): List<LwcCandle> =
     validCandles(orderedCandles(candles)).map(::toLwcCandle)
-
-/** Last finite close after the same ordering/dedupe, or null when empty. */
-internal fun latestClose(candles: List<Candle>): Double? =
-    toLwcCandles(candles).lastOrNull()?.close

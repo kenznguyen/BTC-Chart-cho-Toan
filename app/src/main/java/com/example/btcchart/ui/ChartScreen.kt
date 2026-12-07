@@ -129,7 +129,12 @@ fun ChartScreen(
         }
     }
 
-    LaunchedEffect(state.selectedTimeframe, settings.alertMode, notificationReady) {
+    LaunchedEffect(
+        state.selectedTimeframe,
+        settings.alertMode,
+        settings.rsiLength,
+        notificationReady,
+    ) {
         if (notificationReady) {
             SidewayAlertService.start(context, state.selectedTimeframe, settings.alertMode)
         }

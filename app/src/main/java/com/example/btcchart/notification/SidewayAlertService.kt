@@ -41,6 +41,7 @@ class SidewayAlertService : Service() {
     private var job: Job? = null
     private var activeInterval: Timeframe? = null
     private var alertMode = AlertMode.OFF
+    private var rsiLength = 14
     private var latestPrice: Double? = null
     private var latestRsi: Double? = null
     private val announced = mutableSetOf<AlertKey>()
@@ -50,7 +51,10 @@ class SidewayAlertService : Service() {
     override fun onCreate() {
         super.onCreate()
         SidewayAlertNotifier.createChannels(this)
-        alertMode = loadIndicatorSettings(this).alertMode
+        loadIndicatorSettings(this).let {
+            alertMode = it.alertMode
+            rsiLength = it.rsiLength
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -78,9 +82,11 @@ class SidewayAlertService : Service() {
                 alertMode = mode
             }
         }
+        rsiLength = loadIndicatorSettings(this).rsiLength
         if (job == null || activeInterval != interval) {
             job?.cancel()
             activeInterval = interval
+            latestRsi = null // RSI from another interval would be misleading
             job = scope.launch { monitor(interval) }
         }
         return START_STICKY
@@ -96,7 +102,7 @@ class SidewayAlertService : Service() {
         ).collect { event ->
             if (event !is CandleStreamEvent.Candles || event.candles.isEmpty()) return@collect
             // Keep price/RSI fresh in the background and on the lock screen.
-            val rsi = rsiSeries(event.candles).lastOrNull { it.isFinite() }
+            val rsi = rsiSeries(event.candles, rsiLength).lastOrNull { it.isFinite() }
             val price = event.candles.last().close
             latestPrice = price
             latestRsi = rsi
@@ -153,10 +159,6 @@ class SidewayAlertService : Service() {
                     .putExtra(EXTRA_INTERVAL, interval.exchangeInterval)
                     .putExtra(EXTRA_MODE, mode.name),
             )
-        }
-
-        fun stop(context: Context) {
-            context.stopService(Intent(context, SidewayAlertService::class.java))
         }
     }
 }

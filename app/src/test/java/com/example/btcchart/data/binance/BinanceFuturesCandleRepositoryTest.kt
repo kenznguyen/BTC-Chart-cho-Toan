@@ -174,21 +174,22 @@ class BinanceFuturesCandleRepositoryTest {
     }
 
     @Test
-    fun closedThenStaleOpenDoesNotOverwriteClosed() = runBlocking {
+    fun liveOpenCandleWinsOverRestClosedCandle() = runBlocking {
+        // Device clock skew can mark the current REST candle as closed; the exchange's
+        // live event (x=false) is authoritative and must keep updating it.
         val transport = FakeCandleTransport()
         transport.history += CandleFetchResult.Success(listOf(Fixture.row(close = "105")))
         transport.afterOpen = { it.emit(Fixture.ws(close = "108")) }
+        // LOADING, REST snapshot, CONNECTED, then the live snapshot.
         val events = withTimeout(3_000) {
             repository(transport).observeCandles(BtcUsdt.EXCHANGE_SYMBOL, Timeframe.M1, 1)
-                .take(3)
+                .take(4)
                 .toList()
         }
 
-        val closed = snapshot(events[1]).single()
-        assertTrue(closed.isClosed)
-        assertEquals("105.0", closed.close.toString())
-        assertEquals(3, events.size) // stale open is dropped: no extra snapshot
-        assertEquals(listOf("105.0"), snapshot(events[1]).map { it.close.toString() })
+        val live = snapshot(events[3]).single()
+        assertFalse(live.isClosed)
+        assertEquals("108.0", live.close.toString())
     }
 
     @Test

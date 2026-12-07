@@ -32,8 +32,4 @@ internal class LwcBridge(
     fun call(script: String) {
         webView.evaluateJavascript(script, null)
     }
-
-    fun destroy() {
-        webView.destroy()
-    }
 }

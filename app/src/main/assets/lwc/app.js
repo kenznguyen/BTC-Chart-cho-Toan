@@ -174,10 +174,6 @@
       lines.pacClose = addLine(COLORS.pac, false);
       lines.pacHigh = addLine(COLORS.pac, false);
       lines.signal = addLine(COLORS.signal, false);
-      lines.resTop = addLine(COLORS.resistance, true);
-      lines.resBottom = addLine(COLORS.resistance, true);
-      lines.supTop = addLine(COLORS.support, true);
-      lines.supBottom = addLine(COLORS.support, true);
 
       rsiPane = chart.addPane(true);
       rsiSeries = rsiPane.addSeries(LightweightCharts.LineSeries, {
@@ -187,7 +183,7 @@
         priceLineVisible: false,
         lastValueVisible: false
       });
-      chart.priceScale('rsi').applyOptions({
+      chart.priceScale('rsi', 1).applyOptions({
         scaleMargins: { top: 0.05, bottom: 0.42 },
       });
       volumeSeries = rsiPane.addSeries(LightweightCharts.HistogramSeries, {
@@ -205,7 +201,7 @@
         priceLineVisible: false,
         lastValueVisible: false
       });
-      chart.priceScale('').applyOptions({
+      chart.priceScale('', 1).applyOptions({
         scaleMargins: { top: 0.60, bottom: 0 },
         visible: false,
       });

@@ -3,7 +3,6 @@ package com.example.btcchart.chart.lwc
 import com.example.btcchart.domain.Candle
 import com.example.btcchart.domain.Timeframe
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Test
 
 class LwcCandleAdapterTest {
@@ -29,14 +28,12 @@ class LwcCandleAdapterTest {
     }
 
     @Test
-    fun emptyAndNonFinite() {
-        assertNull(latestClose(emptyList()))
+    fun nonFiniteCandlesAreDropped() {
         val candles = listOf(
             candle(1_000, 8.0, 9.0, 7.0, Double.NaN),
             candle(2_000, 8.0, 9.0, 7.0, 8.0),
         )
         assertEquals(1, toLwcCandles(candles).size)
-        assertEquals(8.0, latestClose(candles)!!, 0.0)
     }
 
     private fun candle(
