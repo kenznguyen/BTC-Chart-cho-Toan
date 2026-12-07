@@ -54,22 +54,6 @@ internal object SidewayAlertNotifier {
         )
     }
 
-    fun monitorNotification(context: Context, price: Double, rsi: Double?): Notification =
-        NotificationCompat.Builder(context, MONITOR_CHANNEL)
-            .setSmallIcon(R.drawable.ic_launcher)
-            .setContentTitle(context.getString(R.string.alert_monitor_title))
-            .setContentText(
-                context.getString(
-                    R.string.alert_monitor_text,
-                    String.format(Locale.US, "%.2f", price),
-                    rsi?.let { String.format(Locale.US, "%.2f", it) } ?: "—",
-                ),
-            )
-            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-            .setOngoing(true)
-            .setContentIntent(openApp(context))
-            .build()
-
     fun serviceNotification(context: Context): Notification =
         NotificationCompat.Builder(context, MONITOR_CHANNEL)
             .setSmallIcon(R.drawable.ic_launcher)
@@ -79,10 +63,6 @@ internal object SidewayAlertNotifier {
             .setContentIntent(openApp(context))
             .build()
 
-    fun cancelMonitor(context: Context) {
-        context.getSystemService(NotificationManager::class.java).cancel(MONITOR_ID)
-    }
-
     fun notifyTest(context: Context, price: Double) {
         createChannels(context)
         notifyAlert(
@@ -91,7 +71,7 @@ internal object SidewayAlertNotifier {
         )
     }
 
-    fun notifyAlert(context: Context, alert: SidewayAlert) {
+    fun notifyAlert(context: Context, alert: SidewayAlert, rsi: Double? = null) {
         val direction = when (alert.direction) {
             AlertDirection.UP -> context.getString(R.string.alert_direction_up)
             AlertDirection.DOWN -> context.getString(R.string.alert_direction_down)
@@ -100,6 +80,7 @@ internal object SidewayAlertNotifier {
             R.string.alert_text,
             direction,
             String.format(Locale.US, "%.2f", alert.price),
+            rsi?.let { String.format(Locale.US, "%.2f", it) } ?: "—",
         )
         val notification = NotificationCompat.Builder(context, ALERT_CHANNEL)
             .setSmallIcon(R.drawable.ic_launcher)

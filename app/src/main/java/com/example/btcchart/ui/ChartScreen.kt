@@ -1,7 +1,6 @@
 package com.example.btcchart.ui
 
 import android.Manifest
-import android.app.NotificationManager
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
@@ -50,7 +49,6 @@ import com.example.btcchart.R
 import com.example.btcchart.chart.lwc.IndicatorSettings
 import com.example.btcchart.chart.lwc.LwcChart
 import com.example.btcchart.chart.lwc.formatVolume
-import com.example.btcchart.chart.lwc.rsiSeries
 import com.example.btcchart.chart.lwc.volume24h
 import com.example.btcchart.data.ConnectionState
 import com.example.btcchart.domain.BtcUsdt
@@ -98,12 +96,10 @@ fun ChartScreen(
     var resetRequest by remember { mutableStateOf(0) }
     var pendingAlert by remember { mutableStateOf<IndicatorSettings?>(null) }
     var pendingTest by remember { mutableStateOf(false) }
-    var monitorPermission by remember { mutableStateOf(hasNotificationPermission(context)) }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
     ) { granted ->
-        monitorPermission = granted
         val pending = pendingAlert
         pendingAlert = null
         if (pendingTest) {
@@ -123,32 +119,10 @@ fun ChartScreen(
         }
     }
 
-    LaunchedEffect(Unit) {
-        if (!monitorPermission && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-        }
-    }
-
     LaunchedEffect(state.selectedTimeframe, settings.alertEnabled) {
         if (settings.alertEnabled && hasNotificationPermission(context)) {
             SidewayAlertService.start(context, state.selectedTimeframe)
         }
-    }
-
-    val monitorPrice = state.candles.lastOrNull()?.close
-    val monitorRsi = remember(state.candles, settings.rsiLength) {
-        rsiSeries(state.candles, settings.rsiLength).lastOrNull { it.isFinite() }
-    }
-    LaunchedEffect(monitorPrice, monitorRsi, monitorPermission) {
-        if (monitorPrice != null && monitorPrice.isFinite() && monitorPermission) {
-            context.getSystemService(NotificationManager::class.java).notify(
-                SidewayAlertNotifier.MONITOR_ID,
-                SidewayAlertNotifier.monitorNotification(context, monitorPrice, monitorRsi),
-            )
-        }
-    }
-    DisposableEffect(Unit) {
-        onDispose { SidewayAlertNotifier.cancelMonitor(context) }
     }
 
     val lifecycleOwner = LocalLifecycleOwner.current

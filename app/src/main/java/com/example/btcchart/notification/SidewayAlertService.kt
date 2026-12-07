@@ -9,6 +9,7 @@ import android.os.IBinder
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import com.example.btcchart.chart.lwc.analyzeBreaksAndRetests
+import com.example.btcchart.chart.lwc.rsiSeries
 import com.example.btcchart.data.CandleStreamEvent
 import com.example.btcchart.data.binance.BinanceFuturesCandleRepository
 import com.example.btcchart.domain.BtcUsdt
@@ -76,6 +77,8 @@ class SidewayAlertService : Service() {
             BtcUsdt.historyLimit,
         ).collect { event ->
             if (event !is CandleStreamEvent.Candles || event.candles.isEmpty()) return@collect
+            // Keep price/RSI fresh in the background so alerts carry current values.
+            val rsi = rsiSeries(event.candles).lastOrNull { it.isFinite() }
             if (!initialized) {
                 // The first snapshot is history: never notify for ranges that already happened.
                 lastAlertTime = event.candles.maxOf { it.openTime }
@@ -87,7 +90,7 @@ class SidewayAlertService : Service() {
                 ?.takeIf { it.openTime > lastAlertTime }
                 ?: return@collect
             lastAlertTime = alert.openTime
-            SidewayAlertNotifier.notifyAlert(this, alert)
+            SidewayAlertNotifier.notifyAlert(this, alert, rsi)
         }
     }
 
