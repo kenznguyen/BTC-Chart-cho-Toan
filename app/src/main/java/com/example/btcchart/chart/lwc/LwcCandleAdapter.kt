@@ -26,7 +26,3 @@ internal fun validCandles(candles: List<Candle>): List<Candle> =
 
 internal fun toLwcCandle(candle: Candle): LwcCandle =
     LwcCandle(candle.openTime, candle.open, candle.high, candle.low, candle.close, candle.volume)
-
-/** Ordered candles as chart values, non-finite filtered, no volume in the price series. */
-internal fun toLwcCandles(candles: List<Candle>): List<LwcCandle> =
-    validCandles(orderedCandles(candles)).map(::toLwcCandle)

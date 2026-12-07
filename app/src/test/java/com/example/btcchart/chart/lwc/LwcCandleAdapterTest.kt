@@ -13,9 +13,9 @@ class LwcCandleAdapterTest {
             candle(1_000, 8.0, 9.0, 7.0, 8.5),
             candle(1_000, 8.0, 9.5, 7.5, 9.0),
         )
-        val lwc = toLwcCandles(candles)
-        assertEquals(listOf(1_000L, 2_000L), lwc.map { it.time })
-        assertEquals(9.0, lwc[0].close, 0.0)
+        val ordered = orderedCandles(candles)
+        assertEquals(listOf(1_000L, 2_000L), ordered.map { it.openTime })
+        assertEquals(9.0, toLwcCandle(ordered[0]).close, 0.0)
     }
 
     @Test
@@ -25,15 +25,6 @@ class LwcCandleAdapterTest {
             candle(2_000, 8.0, 9.0, 7.0, 8.0),
         )
         assertEquals(listOf(2_000L), validCandles(candles).map { it.openTime })
-    }
-
-    @Test
-    fun nonFiniteCandlesAreDropped() {
-        val candles = listOf(
-            candle(1_000, 8.0, 9.0, 7.0, Double.NaN),
-            candle(2_000, 8.0, 9.0, 7.0, 8.0),
-        )
-        assertEquals(1, toLwcCandles(candles).size)
     }
 
     private fun candle(

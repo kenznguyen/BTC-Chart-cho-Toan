@@ -276,7 +276,6 @@ class ChartViewModelTest {
         vm.onTimeframeSelected(Timeframe.H4)
 
         repository.emit(CandleStreamEvent.Candles(listOf(candle(close = 999.0))))
-        repository.emit(CandleStreamEvent.CandleUpdate(candle(close = 999.0)))
         repository.emit(CandleStreamEvent.Connection(ConnectionState.CONNECTED))
 
         assertTrue(vm.uiState.value.candles.isEmpty())
@@ -333,11 +332,6 @@ class ChartViewModelTest {
                     timeframe = Timeframe.M1,
                 )
                 vm.applyEvent(
-                    CandleStreamEvent.CandleUpdate(stale),
-                    token = 0L,
-                    timeframe = Timeframe.M1,
-                )
-                vm.applyEvent(
                     CandleStreamEvent.Connection(ConnectionState.CONNECTED),
                     token = 0L,
                     timeframe = Timeframe.M1,
@@ -365,22 +359,6 @@ class ChartViewModelTest {
     }
 
     @Test
-    fun candleUpdateMergesIdempotentlyWithoutDuplicates() {
-        val vm = viewModel()
-        val original = candle(close = 100.0)
-        repository.emit(CandleStreamEvent.Candles(listOf(original)))
-        val stateAfterHistory = vm.uiState.value
-
-        repository.emit(CandleStreamEvent.CandleUpdate(original))
-        assertSame(stateAfterHistory, vm.uiState.value)
-
-        val closed = candle(close = 101.0, isClosed = true)
-        repository.emit(CandleStreamEvent.CandleUpdate(closed))
-        repository.emit(CandleStreamEvent.CandleUpdate(closed))
-        assertEquals(listOf(closed), vm.uiState.value.candles)
-    }
-
-    @Test
     fun foreignCandleEventsAreFilteredBySymbolAndTimeframe() {
         val vm = viewModel()
         repository.emit(
@@ -392,10 +370,6 @@ class ChartViewModelTest {
                 ),
             ),
         )
-        assertEquals(listOf(candle()), vm.uiState.value.candles)
-
-        repository.emit(CandleStreamEvent.CandleUpdate(candle(interval = Timeframe.H4)))
-        repository.emit(CandleStreamEvent.CandleUpdate(candle(symbol = "ETHUSDT")))
         assertEquals(listOf(candle()), vm.uiState.value.candles)
     }
 }

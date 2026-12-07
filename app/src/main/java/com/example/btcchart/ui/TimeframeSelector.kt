@@ -1,7 +1,8 @@
 package com.example.btcchart.ui
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -13,9 +14,12 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.btcchart.R
 import com.example.btcchart.domain.Timeframe
@@ -39,22 +43,40 @@ fun TimeframeSelector(
     modifier: Modifier = Modifier,
 ) {
     val entries = Timeframe.entries
+    val current = entries.indexOf(selected)
     Box(
         modifier
             .fillMaxWidth()
+            // Initial pass: the swipe must win over the chips' click handlers.
             .pointerInput(selected) {
-                var totalDrag = 0f
-                detectHorizontalDragGestures(
-                    onDragStart = { totalDrag = 0f },
-                    onDragEnd = {
-                        if (abs(totalDrag) < SWIPE_THRESHOLD) return@detectHorizontalDragGestures
-                        val current = entries.indexOf(selected)
-                        val step = if (totalDrag < 0) 1 else -1
-                        val next = (current + step).coerceIn(entries.indices)
-                        if (next != current) onSelect(entries[next])
-                    },
-                    onHorizontalDrag = { _, amount -> totalDrag += amount },
-                )
+                awaitEachGesture {
+                    val down = awaitFirstDown(
+                        requireUnconsumed = false,
+                        pass = PointerEventPass.Initial,
+                    )
+                    var totalDrag = 0f
+                    var dragging = false
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                        if (change.changedToUpIgnoreConsumed()) {
+                            if (dragging) {
+                                change.consume()
+                                if (abs(totalDrag) >= SWIPE_THRESHOLD) {
+                                    val step = if (totalDrag < 0) 1 else -1
+                                    val next = (current + step).coerceIn(entries.indices)
+                                    if (next != current) onSelect(entries[next])
+                                }
+                            }
+                            break
+                        }
+                        totalDrag += change.positionChange().x
+                        if (!dragging && abs(totalDrag) > viewConfiguration.touchSlop) {
+                            dragging = true
+                        }
+                        if (dragging) change.consume()
+                    }
+                }
             },
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {

@@ -40,6 +40,7 @@ private fun createChartHost(
     context: Context,
     onReady: () -> Unit,
     onError: (String) -> Unit,
+    onOk: () -> Unit,
     onCrosshair: (Int) -> Unit,
 ): ChartHost {
     lateinit var bridge: LwcBridge
@@ -48,7 +49,7 @@ private fun createChartHost(
         settings.domStorageEnabled = false
         settings.allowFileAccessFromFileURLs = true
         settings.allowUniversalAccessFromFileURLs = false
-        bridge = LwcBridge(this, onReady, onError, onCrosshair)
+        bridge = LwcBridge(this, onReady, onError, onOk, onCrosshair)
         addJavascriptInterface(bridge, "AppBridge")
         webViewClient = object : WebViewClient() {
             override fun onReceivedError(
@@ -90,11 +91,15 @@ internal fun LwcChart(
     val host = remember {
         createChartHost(
             context = context,
-            onReady = { readyCount++ },
+            onReady = {
+                readyCount++
+                webError = null
+            },
             onError = { message ->
                 webError = message
                 onError(message)
             },
+            onOk = { webError = null },
             onCrosshair = { index -> selectedIndex = index },
         )
     }

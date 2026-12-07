@@ -29,7 +29,12 @@ import java.io.IOException
 /** Result of one REST history request. Failures are values, never thrown at the collector. */
 internal sealed interface CandleFetchResult {
     data class Success(val rows: List<List<Any?>>) : CandleFetchResult
-    data class Failure(val message: String, val retryable: Boolean) : CandleFetchResult
+    data class Failure(
+        val message: String,
+        val retryable: Boolean,
+        /** Server requested wait (HTTP Retry-After), 0 when absent. */
+        val retryAfterMs: Long = 0L,
+    ) : CandleFetchResult
 }
 
 /**
@@ -177,7 +182,7 @@ internal class BinanceFuturesCandleRepository(
                                     consecutiveFailures >= maxConsecutiveFailures
                                 reportFailure(result.message, retryable = !terminal)
                                 if (terminal) return
-                                delay(backoff())
+                                delay(maxOf(backoff(), result.retryAfterMs))
                                 attempt++
                                 continue
                             }
@@ -327,11 +332,16 @@ internal class OkHttpCandleTransport(
             override fun onResponse(call: Call, response: Response) {
                 response.use {
                     if (!it.isSuccessful) {
+                        val retryAfterMs = it.header("Retry-After")
+                            ?.toLongOrNull()
+                            ?.times(1_000L)
+                            ?: 0L
                         continuation.resumeWith(
                             Result.success(
                                 CandleFetchResult.Failure(
                                     "HTTP ${it.code}",
                                     retryable = it.code == 429 || it.code >= 500,
+                                    retryAfterMs = retryAfterMs,
                                 ),
                             ),
                         )

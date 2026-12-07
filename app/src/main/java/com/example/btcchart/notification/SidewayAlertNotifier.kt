@@ -56,13 +56,18 @@ internal object SidewayAlertNotifier {
         )
     }
 
-    fun monitorNotification(context: Context, price: Double?, rsi: Double?): Notification =
+    fun monitorNotification(
+        context: Context,
+        price: Double?,
+        rsi: Double?,
+        stale: Boolean = false,
+    ): Notification =
         NotificationCompat.Builder(context, MONITOR_CHANNEL)
             .setSmallIcon(R.drawable.ic_launcher)
             .setContentTitle(context.getString(R.string.alert_monitor_title))
             .setContentText(
                 context.getString(
-                    R.string.alert_monitor_text,
+                    if (stale) R.string.alert_monitor_stale else R.string.alert_monitor_text,
                     price?.let { String.format(Locale.US, "%.2f", it) } ?: "—",
                     rsi?.let { String.format(Locale.US, "%.2f", it) } ?: "—",
                 ),
@@ -72,10 +77,10 @@ internal object SidewayAlertNotifier {
             .setContentIntent(openApp(context))
             .build()
 
-    fun updateMonitor(context: Context, price: Double?, rsi: Double?) {
+    fun updateMonitor(context: Context, price: Double?, rsi: Double?, stale: Boolean = false) {
         context.getSystemService(NotificationManager::class.java).notify(
             MONITOR_ID,
-            monitorNotification(context, price, rsi),
+            monitorNotification(context, price, rsi, stale),
         )
     }
 

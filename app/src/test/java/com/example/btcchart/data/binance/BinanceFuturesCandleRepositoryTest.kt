@@ -125,9 +125,6 @@ class BinanceFuturesCandleRepositoryTest {
     private fun snapshot(event: CandleStreamEvent): List<Candle> =
         (event as CandleStreamEvent.Candles).candles
 
-    private fun candle(event: CandleStreamEvent): Candle =
-        (event as CandleStreamEvent.CandleUpdate).candle
-
     @Test
     fun initialRestHistoryThenWs() = runBlocking {
         val transport = FakeCandleTransport()
@@ -158,7 +155,7 @@ class BinanceFuturesCandleRepositoryTest {
     }
 
     @Test
-    fun currentCandleUpdate() = runBlocking {
+    fun currentCandleSnapshot() = runBlocking {
         val transport = FakeCandleTransport()
         transport.afterOpen = { it.emit(Fixture.ws(closed = false)) }
         val events = withTimeout(3_000) {
@@ -211,7 +208,6 @@ class BinanceFuturesCandleRepositoryTest {
         val finalSnapshot = snapshot(events.last())
         assertEquals(1, finalSnapshot.size)
         assertEquals("107.0", finalSnapshot.single().close.toString())
-        assertEquals(0, events.count { it is CandleStreamEvent.CandleUpdate })
     }
 
     @Test
@@ -367,7 +363,7 @@ class BinanceFuturesCandleRepositoryTest {
         assertEquals(1, candles.size)
         assertEquals(Timeframe.M1, candles.single().interval)
         assertEquals(BtcUsdt.EXCHANGE_SYMBOL, candles.single().symbol)
-        assertEquals(3, events.size) // no CandleUpdate for foreign events
+        assertEquals(3, events.size) // foreign events produce no extra snapshot
     }
 
     @Test

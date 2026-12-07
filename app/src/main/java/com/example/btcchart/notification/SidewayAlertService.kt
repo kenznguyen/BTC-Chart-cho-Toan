@@ -13,6 +13,7 @@ import com.example.btcchart.chart.lwc.AlertMode
 import com.example.btcchart.chart.lwc.analyzeBreaksAndRetests
 import com.example.btcchart.chart.lwc.rsiSeries
 import com.example.btcchart.data.CandleStreamEvent
+import com.example.btcchart.data.ConnectionState
 import com.example.btcchart.data.binance.BinanceFuturesCandleRepository
 import com.example.btcchart.domain.BtcUsdt
 import com.example.btcchart.domain.Timeframe
@@ -42,6 +43,7 @@ class SidewayAlertService : Service() {
     private var activeInterval: Timeframe? = null
     private var alertMode = AlertMode.OFF
     private var rsiLength = 14
+    private var stale = false
     private var latestPrice: Double? = null
     private var latestRsi: Double? = null
     private val announced = mutableSetOf<AlertKey>()
@@ -68,8 +70,9 @@ class SidewayAlertService : Service() {
             SidewayAlertNotifier.MONITOR_ID,
             SidewayAlertNotifier.monitorNotification(
                 this,
-                latestPrice ?: 0.0,
+                latestPrice,
                 latestRsi,
+                stale,
             ),
             type,
         )
@@ -100,12 +103,18 @@ class SidewayAlertService : Service() {
             interval,
             BtcUsdt.historyLimit,
         ).collect { event ->
+            if (event is CandleStreamEvent.Connection) {
+                stale = event.state != ConnectionState.CONNECTED
+                SidewayAlertNotifier.updateMonitor(this, latestPrice, latestRsi, stale)
+                return@collect
+            }
             if (event !is CandleStreamEvent.Candles || event.candles.isEmpty()) return@collect
             // Keep price/RSI fresh in the background and on the lock screen.
             val rsi = rsiSeries(event.candles, rsiLength).lastOrNull { it.isFinite() }
             val price = event.candles.last().close
             latestPrice = price
             latestRsi = rsi
+            stale = false
             SidewayAlertNotifier.updateMonitor(this, price, rsi)
 
             val reference = event.candles.maxOf { it.openTime }

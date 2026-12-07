@@ -7,7 +7,6 @@ import com.example.btcchart.data.CandleStreamEvent
 import com.example.btcchart.data.ConnectionState
 import com.example.btcchart.domain.BtcUsdt
 import com.example.btcchart.domain.Candle
-import com.example.btcchart.domain.CandleMerger
 import com.example.btcchart.domain.Timeframe
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -152,23 +151,6 @@ class ChartViewModel(
                                 System.currentTimeMillis()
                             },
                         )
-                    }
-                }
-            }
-
-            is CandleStreamEvent.CandleUpdate -> {
-                val candle = event.candle
-                if (candle.symbol != BtcUsdt.EXCHANGE_SYMBOL || candle.interval != timeframe) return
-                _uiState.update { state ->
-                    if (token != generation || state.selectedTimeframe != timeframe ||
-                        candle.symbol != BtcUsdt.EXCHANGE_SYMBOL ||
-                        candle.interval != state.selectedTimeframe
-                    ) {
-                        state
-                    } else {
-                        val merged = CandleMerger.merge(state.candles, listOf(candle))
-                        if (merged == state.candles) state
-                        else state.copy(candles = merged, lastUpdateAt = System.currentTimeMillis())
                     }
                 }
             }

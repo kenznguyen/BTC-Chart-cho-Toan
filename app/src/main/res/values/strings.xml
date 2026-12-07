@@ -1,7 +1,6 @@
 <resources>
     <string name="app_name">BTC Chart của Toàn</string>
 
-    <string name="chart_symbol_display">Perpetual %1$s</string>
     <string name="chart_symbol_short">%1$s · Perp</string>
 
     <string name="timeframe_m1">1m</string>
@@ -45,11 +44,11 @@
     <string name="alert_channel">Retest alerts</string>
     <string name="alert_monitor_title">Monitor theo dõi giá và RSI BTC</string>
     <string name="alert_monitor_text">Giá %1$s · RSI %2$s</string>
+    <string name="alert_monitor_stale">Giá %1$s · RSI %2$s · Mất kết nối</string>
     <string name="alert_title">BTCUSDT.P retest</string>
     <string name="alert_text">%1$s retest at %2$s · RSI %3$s</string>
     <string name="alert_breakout_title">BTCUSDT.P breakout</string>
     <string name="alert_breakout_text">%1$s breakout at %2$s · RSI %3$s</string>
     <string name="alert_direction_up">Upside</string>
     <string name="alert_direction_down">Downside</string>
-    <string name="alert_permission_denied">Notification permission is required for alerts</string>
 </resources>

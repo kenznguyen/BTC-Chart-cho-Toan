@@ -350,7 +350,7 @@
           title: ''
         });
       }
-
+      AppBridge.ok();
     } catch (e) {
       fail(e);
     }
