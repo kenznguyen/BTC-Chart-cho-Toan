@@ -37,6 +37,9 @@ class SidewayAlertService : Service() {
     private val repository by lazy { BinanceFuturesCandleRepository(client) }
     private var job: Job? = null
     private var activeInterval: Timeframe? = null
+    private var alertEnabled = false
+    private var latestPrice: Double? = null
+    private var latestRsi: Double? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -54,12 +57,17 @@ class SidewayAlertService : Service() {
         ServiceCompat.startForeground(
             this,
             SidewayAlertNotifier.MONITOR_ID,
-            SidewayAlertNotifier.serviceNotification(this),
+            SidewayAlertNotifier.monitorNotification(
+                this,
+                latestPrice ?: 0.0,
+                latestRsi,
+            ),
             type,
         )
         val interval = Timeframe.fromExchangeInterval(intent?.getStringExtra(EXTRA_INTERVAL))
             ?: activeInterval
             ?: Timeframe.M1
+        intent?.let { alertEnabled = it.getBooleanExtra(EXTRA_ALERT, alertEnabled) }
         if (job == null || activeInterval != interval) {
             job?.cancel()
             activeInterval = interval
@@ -77,14 +85,19 @@ class SidewayAlertService : Service() {
             BtcUsdt.historyLimit,
         ).collect { event ->
             if (event !is CandleStreamEvent.Candles || event.candles.isEmpty()) return@collect
-            // Keep price/RSI fresh in the background so alerts carry current values.
+            // Keep price/RSI fresh in the background and on the lock screen.
             val rsi = rsiSeries(event.candles).lastOrNull { it.isFinite() }
+            val price = event.candles.last().close
+            latestPrice = price
+            latestRsi = rsi
+            SidewayAlertNotifier.updateMonitor(this, price, rsi)
             if (!initialized) {
                 // The first snapshot is history: never notify for ranges that already happened.
                 lastAlertTime = event.candles.maxOf { it.openTime }
                 initialized = true
                 return@collect
             }
+            if (!alertEnabled) return@collect
             val alert = analyzeBreaksAndRetests(event.candles).alerts
                 .lastOrNull()
                 ?.takeIf { it.openTime > lastAlertTime }
@@ -102,12 +115,14 @@ class SidewayAlertService : Service() {
 
     companion object {
         private const val EXTRA_INTERVAL = "interval"
+        private const val EXTRA_ALERT = "alert_enabled"
 
-        fun start(context: Context, interval: Timeframe) {
+        fun start(context: Context, interval: Timeframe, alertEnabled: Boolean) {
             ContextCompat.startForegroundService(
                 context,
                 Intent(context, SidewayAlertService::class.java)
-                    .putExtra(EXTRA_INTERVAL, interval.exchangeInterval),
+                    .putExtra(EXTRA_INTERVAL, interval.exchangeInterval)
+                    .putExtra(EXTRA_ALERT, alertEnabled),
             )
         }
 

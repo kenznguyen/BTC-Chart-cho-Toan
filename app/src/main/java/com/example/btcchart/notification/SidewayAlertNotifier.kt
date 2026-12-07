@@ -54,14 +54,28 @@ internal object SidewayAlertNotifier {
         )
     }
 
-    fun serviceNotification(context: Context): Notification =
+    fun monitorNotification(context: Context, price: Double, rsi: Double?): Notification =
         NotificationCompat.Builder(context, MONITOR_CHANNEL)
             .setSmallIcon(R.drawable.ic_launcher)
-            .setContentTitle(context.getString(R.string.alert_service_title))
-            .setContentText(context.getString(R.string.alert_service_text))
+            .setContentTitle(context.getString(R.string.alert_monitor_title))
+            .setContentText(
+                context.getString(
+                    R.string.alert_monitor_text,
+                    String.format(Locale.US, "%.2f", price),
+                    rsi?.let { String.format(Locale.US, "%.2f", it) } ?: "—",
+                ),
+            )
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setOngoing(true)
             .setContentIntent(openApp(context))
             .build()
+
+    fun updateMonitor(context: Context, price: Double, rsi: Double?) {
+        context.getSystemService(NotificationManager::class.java).notify(
+            MONITOR_ID,
+            monitorNotification(context, price, rsi),
+        )
+    }
 
     fun notifyTest(context: Context, price: Double) {
         createChannels(context)

@@ -96,10 +96,12 @@ fun ChartScreen(
     var resetRequest by remember { mutableStateOf(0) }
     var pendingAlert by remember { mutableStateOf<IndicatorSettings?>(null) }
     var pendingTest by remember { mutableStateOf(false) }
+    var notificationReady by remember { mutableStateOf(hasNotificationPermission(context)) }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
     ) { granted ->
+        notificationReady = granted
         val pending = pendingAlert
         pendingAlert = null
         if (pendingTest) {
@@ -115,13 +117,19 @@ fun ChartScreen(
             val next = pending.copy(alertEnabled = granted)
             settings = next
             saveIndicatorSettings(context, next)
-            if (granted) SidewayAlertService.start(context, state.selectedTimeframe) else SidewayAlertService.stop(context)
+            SidewayAlertService.start(context, state.selectedTimeframe, next.alertEnabled)
         }
     }
 
-    LaunchedEffect(state.selectedTimeframe, settings.alertEnabled) {
-        if (settings.alertEnabled && hasNotificationPermission(context)) {
-            SidewayAlertService.start(context, state.selectedTimeframe)
+    LaunchedEffect(Unit) {
+        if (!notificationReady && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
+    LaunchedEffect(state.selectedTimeframe, settings.alertEnabled, notificationReady) {
+        if (notificationReady) {
+            SidewayAlertService.start(context, state.selectedTimeframe, settings.alertEnabled)
         }
     }
 
@@ -262,8 +270,11 @@ fun ChartScreen(
                 } else {
                     settings = next
                     saveIndicatorSettings(context, next)
-                    if (next.alertEnabled) SidewayAlertService.start(context, state.selectedTimeframe)
-                    else SidewayAlertService.stop(context)
+                    SidewayAlertService.start(
+                        context,
+                        state.selectedTimeframe,
+                        next.alertEnabled,
+                    )
                 }
                 showIndicators = false
             },
