@@ -12,10 +12,10 @@ import org.junit.Test
 
 class ChartPayloadTest {
     @Test
-    fun serializesTimesCandlesGapsMarkersAndVisibility() {
+    fun serializesTimesCandlesVolumeAndVisibility() {
         val candles = listOf(
-            LwcCandle(1_000L, 10.0, 11.0, 9.0, 10.5),
-            LwcCandle(2_000L, 10.5, 12.0, 10.0, 11.0),
+            LwcCandle(1_000L, 10.0, 11.0, 9.0, 10.5, 100.0),
+            LwcCandle(2_000L, 10.5, 12.0, 10.0, 11.0, 200.0),
         )
         val swing = SwingToolResult(
             signalMA = listOf(Double.NaN, 9.0),
@@ -43,11 +43,14 @@ class ChartPayloadTest {
                 rsiVisible = false,
                 boxesVisible = true,
                 barColorsEnabled = true,
+                volumeAverage = listOf(Double.NaN, 150.0),
                 lastClose = 11.0,
             ),
         )
 
         assertTrue(json.contains("\"times\":[1,2]"))
+        assertTrue(json.contains("\"volumes\":[100.0,200.0]"))
+        assertTrue(json.contains("\"volumeAvg\":[null,150.0]"))
         assertTrue(json.contains("[10.0,11.0,9.0,10.5,4]")) // GREEN bar color
         assertTrue(json.contains("[10.5,12.0,10.0,11.0,5]")) // ORANGE bar color
         assertTrue(json.contains("\"pacLow\":[null,10.0]"))
@@ -56,6 +59,15 @@ class ChartPayloadTest {
         assertTrue(json.contains("\"lastClose\":11.0"))
         assertTrue(json.contains("\"boxes\":[[1,1,1,12.0,11.5],[0,1,1,9.5,9.0]]"))
         assertTrue(json.contains("\"labels\":[[1,2]]"))
+    }
+
+    @Test
+    fun volumeSmaStartsAfterTwentyBars() {
+        val values = List(25) { 10.0 }
+        val sma = volumeSma(values, length = 21)
+        assertTrue(sma.take(20).all { it.isNaN() })
+        assertEquals(10.0, sma[20], 0.0)
+        assertEquals(10.0, sma[24], 0.0)
     }
 
     @Test

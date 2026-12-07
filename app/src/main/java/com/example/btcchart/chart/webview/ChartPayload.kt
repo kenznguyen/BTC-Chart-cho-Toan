@@ -15,6 +15,7 @@ internal data class ChartPayloadData(
     val rsiVisible: Boolean,
     val boxesVisible: Boolean,
     val barColorsEnabled: Boolean,
+    val volumeAverage: List<Double>,
     val lastClose: Double?,
 )
 
@@ -33,6 +34,13 @@ private fun StringBuilder.doubles(values: List<Double>) {
     }
     append(']')
 }
+
+/** Simple moving average of volume (FxCanli uses a 21-period average). */
+internal fun volumeSma(values: List<Double>, length: Int = 21): List<Double> =
+    values.indices.map { i ->
+        if (length <= 0 || i < length - 1) Double.NaN
+        else values.subList(i - length + 1, i + 1).average()
+    }
 
 /** One continuous box edge pair; [from]/[to] are candle indices. */
 internal data class BoxSegment(
@@ -96,7 +104,11 @@ internal fun buildChartPayload(data: ChartPayloadData): String = buildString {
         append(barColorCode(candle, data.swing, i, data.barColorsEnabled))
         append(']')
     }
-    append("],\"lines\":{")
+    append("],\"volumes\":[")
+    numbers(data.candles.map { it.volume })
+    append("],\"volumeAvg\":")
+    doubles(data.volumeAverage)
+    append(",\"lines\":{")
     append("\"pacLow\":"); doubles(data.swing.pacLow)
     append(",\"pacClose\":"); doubles(data.swing.pacClose)
     append(",\"pacHigh\":"); doubles(data.swing.pacHigh)

@@ -10,6 +10,7 @@ internal data class LwcCandle(
     val high: Double,
     val low: Double,
     val close: Double,
+    val volume: Double = 0.0,
 )
 
 /** Sorted/deduped candles, the single ordering used by every chart series. */
@@ -20,9 +21,10 @@ internal fun orderedCandles(candles: List<Candle>): List<Candle> =
 internal fun toLwcCandles(candles: List<Candle>): List<LwcCandle> =
     orderedCandles(candles)
         .filter {
-            it.open.isFinite() && it.high.isFinite() && it.low.isFinite() && it.close.isFinite()
+            it.open.isFinite() && it.high.isFinite() && it.low.isFinite() && it.close.isFinite() &&
+                it.volume.isFinite()
         }
-        .map { LwcCandle(it.openTime, it.open, it.high, it.low, it.close) }
+        .map { LwcCandle(it.openTime, it.open, it.high, it.low, it.close, it.volume) }
 
 /** Last finite close after the same ordering/dedupe, or null when empty. */
 internal fun latestClose(candles: List<Candle>): Double? =
