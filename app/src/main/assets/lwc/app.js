@@ -28,7 +28,6 @@
   var priceLine = null;
   var boxPrimitive = null;
   var retestMarkers = null;
-  var swingMarkers = null;
   var pendingSize = null;
   var lastCandleCount = 0;
 
@@ -206,7 +205,6 @@
       boxPrimitive = createBoxPrimitive();
       candleSeries.attachPrimitive(boxPrimitive);
       retestMarkers = LightweightCharts.createSeriesMarkers(candleSeries, []);
-      swingMarkers = LightweightCharts.createSeriesMarkers(candleSeries, []);
 
       lines.pacLow = addLine(COLORS.pac, false);
       lines.pacClose = addLine(COLORS.pac, false);
@@ -274,17 +272,6 @@
       });
       candleSeries.setData(candles);
       lastCandleCount = candles.length;
-      swingMarkers.setMarkers(payload.markers.map(function (m) {
-        var buy = m[1] === 0;
-        return {
-          time: times[m[0]],
-          position: buy ? 'belowBar' : 'aboveBar',
-          shape: buy ? 'arrowUp' : 'arrowDown',
-          color: buy ? COLORS.up : COLORS.down,
-          text: buy ? 'B' : 'S'
-        };
-      }));
-
       retestMarkers.setMarkers(payload.labels.map(function (label) {
         return {
           time: times[label[0]],
@@ -344,7 +331,8 @@
 
   function setViewport(from, to) {
     try {
-      chart.timeScale().setVisibleLogicalRange({ from: from, to: to });
+      chart.timeScale().fitContent();
+      AppBridge.status('fit-content');
     } catch (e) {
       fail(e);
     }

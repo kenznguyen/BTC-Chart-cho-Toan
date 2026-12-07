@@ -15,7 +15,6 @@ internal data class ChartPayloadData(
     val rsiVisible: Boolean,
     val boxesVisible: Boolean,
     val barColorsEnabled: Boolean,
-    val markersEnabled: Boolean,
     val lastClose: Double?,
 )
 
@@ -111,21 +110,7 @@ internal fun buildChartPayload(data: ChartPayloadData): String = buildString {
     append("\"pac\":").append(data.pacVisible)
     append(",\"rsi\":").append(data.rsiVisible)
     append(",\"boxes\":").append(data.boxesVisible)
-    append("},\"markers\":[")
-    var first = true
-    data.candles.indices.forEach { i ->
-        val kind = when {
-            data.markersEnabled && data.swing.buy.getOrElse(i) { false } -> 0
-            data.markersEnabled && data.swing.sell.getOrElse(i) { false } -> 1
-            else -> null
-        }
-        if (kind != null) {
-            if (!first) append(',')
-            first = false
-            append('[').append(i).append(',').append(kind).append(']')
-        }
-    }
-    append("],\"boxes\":[")
+    append("},\"boxes\":[")
     val segments = boxSegments(data.retests.resistanceTop, data.retests.resistanceBottom, true) +
         boxSegments(data.retests.supportTop, data.retests.supportBottom, false)
     segments.sortedBy { it.from }.forEachIndexed { i, box ->

@@ -43,7 +43,6 @@ class ChartPayloadTest {
                 rsiVisible = false,
                 boxesVisible = true,
                 barColorsEnabled = true,
-                markersEnabled = true,
                 lastClose = 11.0,
             ),
         )
@@ -53,7 +52,6 @@ class ChartPayloadTest {
         assertTrue(json.contains("[10.5,12.0,10.0,11.0,5]")) // ORANGE bar color
         assertTrue(json.contains("\"pacLow\":[null,10.0]"))
         assertTrue(json.contains("\"resTop\":[null,12.0]"))
-        assertTrue(json.contains("\"markers\":[[1,0]]"))
         assertTrue(json.contains("\"visible\":{\"pac\":true,\"rsi\":false,\"boxes\":true}"))
         assertTrue(json.contains("\"lastClose\":11.0"))
         assertTrue(json.contains("\"boxes\":[[1,1,1,12.0,11.5],[0,1,1,9.5,9.0]]"))

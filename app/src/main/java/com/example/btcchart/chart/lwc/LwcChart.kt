@@ -153,7 +153,6 @@ internal fun LwcChart(
                 rsiVisible = settings.rsiEnabled,
                 boxesVisible = settings.alertEnabled,
                 barColorsEnabled = settings.sonicEnabled && settings.barColorsEnabled,
-                markersEnabled = settings.sonicEnabled && settings.markersEnabled,
                 lastClose = lastClose,
             ),
         )
