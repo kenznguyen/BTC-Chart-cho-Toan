@@ -31,6 +31,30 @@
   var swingMarkers = null;
   var pendingSize = null;
 
+  window.onerror = function (message, source, line) {
+    AppBridge.error(String(message) + ' @' + line);
+  };
+
+  function reportPixels() {
+    var canvases = document.querySelectorAll('#chart canvas');
+    var info = [];
+    for (var i = 0; i < canvases.length; i++) {
+      var canvas = canvases[i];
+      try {
+        var ctx = canvas.getContext('2d');
+        var data = ctx.getImageData(0, 0, Math.min(canvas.width, 60), Math.min(canvas.height, 60)).data;
+        var colored = 0;
+        for (var p = 0; p < data.length; p += 4) {
+          if (data[p] !== 255 || data[p + 1] !== 255 || data[p + 2] !== 255) colored++;
+        }
+        info.push(canvas.width + 'x' + canvas.height + ':' + colored);
+      } catch (e) {
+        info.push('read-fail');
+      }
+    }
+    AppBridge.status('canvas[' + canvases.length + '] ' + info.join(' '));
+  }
+
   window.AppResize = function (width, height) { resize(width, height); };
 
   function fail(e) {
@@ -274,6 +298,7 @@
         });
       }
       AppBridge.status('data-ok');
+      setTimeout(reportPixels, 150);
     } catch (e) {
       fail(e);
     }
@@ -286,6 +311,7 @@
     }
     try {
       chart.resize(width, height, true);
+      AppBridge.status('resized ' + width + 'x' + height);
     } catch (e) {
       fail(e);
     }
