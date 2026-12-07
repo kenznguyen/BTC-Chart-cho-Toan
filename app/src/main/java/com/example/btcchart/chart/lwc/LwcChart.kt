@@ -4,7 +4,6 @@ import android.content.Context
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import androidx.core.view.doOnLayout
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
@@ -47,10 +46,6 @@ private fun createChartHost(
         webViewClient = object : WebViewClient() {
             override fun onPageFinished(view: WebView, url: String) {
                 onStatus("page-loaded")
-                view.doOnLayout {
-                    bridge.call("AppResize(${it.width}, ${it.height})")
-                    onStatus("sized ${it.width}x${it.height}")
-                }
             }
 
             override fun onReceivedError(

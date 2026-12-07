@@ -186,9 +186,7 @@
   function init() {
     try {
       chart = LightweightCharts.createChart(document.getElementById('chart'), {
-        width: window.innerWidth,
-        height: window.innerHeight,
-        autoSize: false,
+        autoSize: true,
         layout: { textColor: '#1F2937' },
         timeScale: { timeVisible: true, secondsVisible: false }
       });
@@ -331,8 +329,9 @@
 
   function setViewport(from, to) {
     try {
-      chart.timeScale().fitContent();
-      AppBridge.status('fit-content');
+      var end = Math.min(to - 1, lastCandleCount - 1);
+      chart.timeScale().setVisibleLogicalRange({ from: from, to: end });
+      AppBridge.status('viewport ' + from + '..' + end);
     } catch (e) {
       fail(e);
     }
