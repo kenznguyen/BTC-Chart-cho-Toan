@@ -49,6 +49,9 @@
     <string name="alert_text">%1$s retest at %2$s · RSI %3$s</string>
     <string name="alert_breakout_title">BTCUSDT.P breakout</string>
     <string name="alert_breakout_text">%1$s breakout at %2$s · RSI %3$s</string>
+    <string name="alert_test_title">BTCUSDT.P test alert</string>
+    <string name="alert_test_text">Thông báo hoạt động · giá %1$s</string>
+    <string name="alert_test_text_no_price">Thông báo hoạt động</string>
     <string name="alert_direction_up">Upside</string>
     <string name="alert_direction_down">Downside</string>
     <string name="alert_permission_denied">Notification permission is required for alerts</string>

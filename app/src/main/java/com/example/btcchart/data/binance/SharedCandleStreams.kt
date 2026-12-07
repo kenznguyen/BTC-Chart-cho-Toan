@@ -15,20 +15,14 @@ import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
 
 /**
- * One Binance connection per symbol/interval/limit for the whole process. The chart and the
- * alert service share it instead of each opening its own REST request and WebSocket.
- * Every event carries a full snapshot, so a late subscriber catches up on the next tick.
+ * One upstream connection per symbol/interval/limit. Subscribers share it instead of each
+ * opening its own REST request and WebSocket. Every event carries a full snapshot, so a late
+ * subscriber catches up on the next tick.
  */
-internal object SharedCandleStreams : CandleRepository {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-
-    // OkHttp disables read timeouts for WebSocket readers; ping keeps silent half-open
-    // sockets detectable so a dead connection surfaces as onFailure.
-    private val repository by lazy {
-        BinanceFuturesCandleRepository(
-            OkHttpClient.Builder().pingInterval(20, TimeUnit.SECONDS).build(),
-        )
-    }
+internal class SharedCandleStreams(
+    private val repository: CandleRepository,
+    private val scope: CoroutineScope,
+) : CandleRepository {
     private val streams = mutableMapOf<String, Flow<CandleStreamEvent>>()
 
     override fun observeCandles(
@@ -49,4 +43,25 @@ internal object SharedCandleStreams : CandleRepository {
             }
         }
     }
+}
+
+/** Process-wide instance used by the chart and the alert service. */
+internal object AppCandleStreams : CandleRepository {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val delegate: SharedCandleStreams by lazy {
+        SharedCandleStreams(
+            repository = BinanceFuturesCandleRepository(
+                // OkHttp disables read timeouts for WebSocket readers; ping keeps silent
+                // half-open sockets detectable so a dead connection surfaces as onFailure.
+                OkHttpClient.Builder().pingInterval(20, TimeUnit.SECONDS).build(),
+            ),
+            scope = scope,
+        )
+    }
+
+    override fun observeCandles(
+        symbol: String,
+        interval: Timeframe,
+        historyLimit: Int,
+    ): Flow<CandleStreamEvent> = delegate.observeCandles(symbol, interval, historyLimit)
 }

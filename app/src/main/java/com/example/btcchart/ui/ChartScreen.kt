@@ -113,7 +113,7 @@ fun ChartScreen(
             if (granted) {
                 SidewayAlertNotifier.notifyTest(
                     context,
-                    state.candles.lastOrNull()?.close ?: 0.0,
+                    state.candles.lastOrNull()?.close,
                 )
             }
         }
@@ -272,7 +272,7 @@ fun ChartScreen(
                 if (hasNotificationPermission(context)) {
                     SidewayAlertNotifier.notifyTest(
                         context,
-                        state.candles.lastOrNull()?.close ?: 0.0,
+                        state.candles.lastOrNull()?.close,
                     )
                 } else {
                     pendingTest = true

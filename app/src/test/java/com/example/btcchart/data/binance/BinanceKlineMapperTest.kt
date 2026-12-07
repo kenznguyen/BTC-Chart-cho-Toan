@@ -40,9 +40,6 @@ private fun rowWith(index: Int, value: Any?): List<Any?> =
     RestKlineFixture.row().toMutableList().also { it[index] = value }
 
 private fun wsKline(
-    eventType: Any? = "not-a-kline",
-    eventTime: Any? = 1L,
-    eventSymbol: Any? = "IGNORED",
     symbol: Any? = BtcUsdt.EXCHANGE_SYMBOL,
     interval: Any? = "1d",
     openTime: Any? = RestKlineFixture.OPEN_TIME,
@@ -54,9 +51,6 @@ private fun wsKline(
     volume: Any? = RestKlineFixture.VOLUME,
     isClosed: Any? = true,
 ): WsKlineDto = WsKlineDto(
-    eventType = eventType,
-    eventTime = eventTime,
-    eventSymbol = eventSymbol,
     symbol = symbol,
     interval = interval,
     openTime = openTime,
@@ -336,10 +330,9 @@ class BinanceKlineMapperTest {
     }
 
     @Test
-    fun wsKlineUsesKlineTimesNotEventTime() {
+    fun wsKlineUsesKlineTimes() {
         val candle = ws(
             wsKline(
-                eventTime = "9999999999999",
                 openTime = 1_600_000_000_000L,
                 closeTime = 1_600_000_086_399L,
             ),
@@ -349,13 +342,6 @@ class BinanceKlineMapperTest {
         assertEquals(1_600_000_086_399L, candle?.closeTime)
         assertEquals(86_399L, candle?.closeTime!! - candle.openTime)
         assertTrue(candle.isClosed)
-    }
-
-    @Test
-    fun wsKlineIgnoresEventTypeAndEventSymbol() {
-        val candle = ws(wsKline(eventType = "bogus", eventSymbol = "ETHUSDT"))
-
-        assertEquals(BtcUsdt.EXCHANGE_SYMBOL, candle?.symbol)
     }
 
     @Test

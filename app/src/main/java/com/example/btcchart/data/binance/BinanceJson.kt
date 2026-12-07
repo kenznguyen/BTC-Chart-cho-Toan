@@ -20,9 +20,6 @@ object BinanceJson {
         val event = JSONObject(json)
         val k = event.optJSONObject("k") ?: return@runCatching null
         WsKlineDto(
-            eventType = event.value("e"),
-            eventTime = event.value("E"),
-            eventSymbol = event.value("s"),
             symbol = k.value("s"),
             interval = k.value("i"),
             openTime = k.value("t"),

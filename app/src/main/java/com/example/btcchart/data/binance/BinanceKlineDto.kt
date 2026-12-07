@@ -32,14 +32,8 @@ data class BinanceKlineDto(
     )
 }
 
-/**
- * Raw WebSocket kline event, kept free of Android JSON types so mapping stays JVM-testable.
- * Event fields are carried for parsing only; [BinanceKlineMapper] ignores them.
- */
+/** Raw WebSocket kline payload, kept free of Android JSON types so mapping stays JVM-testable. */
 data class WsKlineDto(
-    val eventType: Any? = null,
-    val eventTime: Any? = null,
-    val eventSymbol: Any? = null,
     val symbol: Any? = null,
     val interval: Any? = null,
     val openTime: Any? = null,

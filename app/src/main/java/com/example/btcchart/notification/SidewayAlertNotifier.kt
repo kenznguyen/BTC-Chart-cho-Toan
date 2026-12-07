@@ -63,7 +63,7 @@ internal object SidewayAlertNotifier {
         stale: Boolean = false,
     ): Notification =
         NotificationCompat.Builder(context, MONITOR_CHANNEL)
-            .setSmallIcon(R.drawable.ic_launcher)
+            .setSmallIcon(R.drawable.ic_stat_notify)
             .setContentTitle(context.getString(R.string.alert_monitor_title))
             .setContentText(
                 context.getString(
@@ -84,12 +84,23 @@ internal object SidewayAlertNotifier {
         )
     }
 
-    fun notifyTest(context: Context, price: Double) {
+    fun notifyTest(context: Context, price: Double?) {
         createChannels(context)
-        notifyAlert(
-            context,
-            SidewayAlert(System.currentTimeMillis(), AlertDirection.UP, price),
-        )
+        val text = if (price != null && price.isFinite()) {
+            context.getString(R.string.alert_test_text, String.format(Locale.US, "%.2f", price))
+        } else {
+            context.getString(R.string.alert_test_text_no_price)
+        }
+        val notification = NotificationCompat.Builder(context, ALERT_CHANNEL)
+            .setSmallIcon(R.drawable.ic_stat_notify)
+            .setContentTitle(context.getString(R.string.alert_test_title))
+            .setContentText(text)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setAutoCancel(true)
+            .setContentIntent(openApp(context))
+            .build()
+        context.getSystemService(NotificationManager::class.java)
+            .notify(alertIds.getAndIncrement(), notification)
     }
 
     fun notifyAlert(context: Context, alert: SidewayAlert, rsi: Double? = null) {
@@ -103,7 +114,7 @@ internal object SidewayAlertNotifier {
         val textRes = if (alert.isBreakout) R.string.alert_breakout_text else R.string.alert_text
         val text = context.getString(textRes, direction, priceText, rsiText)
         val notification = NotificationCompat.Builder(context, ALERT_CHANNEL)
-            .setSmallIcon(R.drawable.ic_launcher)
+            .setSmallIcon(R.drawable.ic_stat_notify)
             .setContentTitle(context.getString(titleRes))
             .setContentText(text)
             .setPriority(NotificationCompat.PRIORITY_HIGH)

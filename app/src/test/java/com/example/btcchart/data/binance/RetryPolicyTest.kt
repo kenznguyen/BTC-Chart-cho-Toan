@@ -1,5 +1,6 @@
 package com.example.btcchart.data.binance
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -17,5 +18,15 @@ class RetryPolicyTest {
     fun dnsAndTlsFailuresAreTerminal() {
         assertFalse(isRetryableIo(UnknownHostException("no dns")))
         assertFalse(isRetryableIo(SSLException("bad cert")))
+    }
+
+    @Test
+    fun retryAfterAcceptsSecondsAndHttpDates() {
+        assertEquals(60_000L, retryAfterMs("60", nowMs = 0L))
+        assertEquals(0L, retryAfterMs(null, nowMs = 0L))
+        assertEquals(0L, retryAfterMs("not-a-date", nowMs = 0L))
+        val now = 1_700_000_000_000L
+        assertEquals(30_000L, retryAfterMs("Tue, 14 Nov 2023 22:13:50 GMT", nowMs = now))
+        assertEquals(0L, retryAfterMs("Tue, 14 Nov 2023 22:00:00 GMT", nowMs = now))
     }
 }

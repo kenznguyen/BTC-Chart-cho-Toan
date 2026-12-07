@@ -7,7 +7,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.material3.MaterialTheme
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
-import com.example.btcchart.data.binance.SharedCandleStreams
+import com.example.btcchart.data.binance.AppCandleStreams
 import com.example.btcchart.ui.ChartScreen
 import com.example.btcchart.ui.ChartViewModel
 
@@ -21,7 +21,7 @@ class MainActivity : ComponentActivity() {
             object : ViewModelProvider.Factory {
                 override fun <T : ViewModel> create(modelClass: Class<T>): T {
                     @Suppress("UNCHECKED_CAST")
-                    return ChartViewModel(SharedCandleStreams) as T
+                    return ChartViewModel(AppCandleStreams) as T
                 }
             },
         )[ChartViewModel::class.java]

@@ -42,6 +42,9 @@ class ChartViewModel(
     @Volatile
     private var generation: Long = 0L
 
+    /** Token of the last collection that delivered a snapshot; stale sockets must not flip state. */
+    private var snapshotToken: Long = Long.MIN_VALUE
+
     init {
         startCollection()
     }
@@ -137,8 +140,17 @@ class ChartViewModel(
                         state
                     } else {
                         val next = event.candles.forSelection(state.selectedTimeframe)
+                        // Non-empty candles that all belong to another interval are a late event.
+                        val foreign = event.candles.isNotEmpty() && next.isEmpty()
+                        if (!foreign) snapshotToken = token
                         state.copy(
                             candles = next,
+                            // A shared stream does not replay CONNECTED, so data after a resume
+                            // proves the connection is alive.
+                            connectionState = if (
+                                !foreign && state.refreshing &&
+                                state.connectionState == ConnectionState.LOADING
+                            ) ConnectionState.CONNECTED else state.connectionState,
                             loading = false,
                             refreshing = false,
                             error = if (
@@ -164,13 +176,8 @@ class ChartViewModel(
                             event.state != ConnectionState.CONNECTED ->
                                 state.copy(connectionState = event.state)
 
-                            state.candles.isEmpty() ->
-                                state.copy(
-                                    connectionState = ConnectionState.CONNECTED,
-                                    loading = false,
-                                    refreshing = false,
-                                    error = null,
-                                )
+                            // Socket event from a previous interval: no snapshot yet for this one.
+                            state.candles.isEmpty() && snapshotToken != token -> state
 
                             else ->
                                 state.copy(

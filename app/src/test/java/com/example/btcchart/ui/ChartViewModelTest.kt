@@ -279,8 +279,24 @@ class ChartViewModelTest {
         repository.emit(CandleStreamEvent.Connection(ConnectionState.CONNECTED))
 
         assertTrue(vm.uiState.value.candles.isEmpty())
-        // An empty but connected stream is honestly CONNECTED, not a stuck LOADING.
-        assertEquals(ConnectionState.CONNECTED, vm.uiState.value.connectionState)
+        // A socket event from the old interval must not mark the new one connected.
+        assertEquals(ConnectionState.LOADING, vm.uiState.value.connectionState)
+    }
+
+    @Test
+    fun resumeWithSharedStreamRecoversConnectedFromData() {
+        val vm = viewModel()
+        repository.emit(CandleStreamEvent.Candles(listOf(candle())))
+        repository.emit(CandleStreamEvent.Connection(ConnectionState.CONNECTED))
+        vm.onPause()
+        vm.onResume()
+
+        // The shared stream does not replay CONNECTED; incoming data must restore it.
+        repository.emit(CandleStreamEvent.Candles(listOf(candle(close = 101.0))))
+
+        val state = vm.uiState.value
+        assertEquals(ConnectionState.CONNECTED, state.connectionState)
+        assertEquals(101.0, state.candles.single().close, 0.0)
     }
 
     @Test

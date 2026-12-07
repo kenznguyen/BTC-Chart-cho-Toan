@@ -40,9 +40,6 @@ internal object Fixture {
         close: String = "106",
         closed: Boolean = false,
     ): WsKlineDto = WsKlineDto(
-        eventType = "kline",
-        eventTime = NOW,
-        eventSymbol = symbol,
         symbol = symbol,
         interval = interval,
         openTime = openTime,
@@ -352,10 +349,11 @@ class BinanceFuturesCandleRepositoryTest {
         transport.afterOpen = {
             it.emit(Fixture.ws(interval = "4h"))
             it.emit(Fixture.ws(symbol = "ETHUSDT"))
+            it.emit(Fixture.ws(close = "107")) // must be the next snapshot
         }
         val events = withTimeout(3_000) {
             repository(transport).observeCandles(BtcUsdt.EXCHANGE_SYMBOL, Timeframe.M1, 2)
-                .take(3)
+                .take(4)
                 .toList()
         }
 
@@ -363,7 +361,9 @@ class BinanceFuturesCandleRepositoryTest {
         assertEquals(1, candles.size)
         assertEquals(Timeframe.M1, candles.single().interval)
         assertEquals(BtcUsdt.EXCHANGE_SYMBOL, candles.single().symbol)
-        assertEquals(3, events.size) // foreign events produce no extra snapshot
+        // Foreign events are dropped, so the valid one is the only extra snapshot.
+        assertEquals(2, events.count { it is CandleStreamEvent.Candles })
+        assertEquals("107.0", snapshot(events[3]).single().close.toString())
     }
 
     @Test

@@ -332,16 +332,13 @@ internal class OkHttpCandleTransport(
             override fun onResponse(call: Call, response: Response) {
                 response.use {
                     if (!it.isSuccessful) {
-                        val retryAfterMs = it.header("Retry-After")
-                            ?.toLongOrNull()
-                            ?.times(1_000L)
-                            ?: 0L
+                        val retryAfter = retryAfterMs(it.header("Retry-After"), nowMs)
                         continuation.resumeWith(
                             Result.success(
                                 CandleFetchResult.Failure(
                                     "HTTP ${it.code}",
                                     retryable = it.code == 429 || it.code >= 500,
-                                    retryAfterMs = retryAfterMs,
+                                    retryAfterMs = retryAfter,
                                 ),
                             ),
                         )

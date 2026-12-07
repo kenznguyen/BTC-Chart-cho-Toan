@@ -14,7 +14,7 @@ import com.example.btcchart.chart.lwc.analyzeBreaksAndRetests
 import com.example.btcchart.chart.lwc.rsiSeries
 import com.example.btcchart.data.CandleStreamEvent
 import com.example.btcchart.data.ConnectionState
-import com.example.btcchart.data.binance.SharedCandleStreams
+import com.example.btcchart.data.binance.AppCandleStreams
 import com.example.btcchart.domain.BtcUsdt
 import com.example.btcchart.domain.Timeframe
 import com.example.btcchart.ui.loadIndicatorSettings
@@ -34,7 +34,7 @@ import kotlinx.coroutines.launch
 class SidewayAlertService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     // Shared with the chart so the process keeps one Binance connection per stream.
-    private val repository = SharedCandleStreams
+    private val repository = AppCandleStreams
     private var job: Job? = null
     private var activeInterval: Timeframe? = null
     private var alertMode = AlertMode.OFF
@@ -132,6 +132,8 @@ class SidewayAlertService : Service() {
                 AlertMode.OFF -> emptyList()
             }
             val keys = candidates.map { AlertKey(it.openTime, it.direction, it.isBreakout) }.toSet()
+            // Forget keys older than the retained history, then mark older ones as history.
+            announced.removeAll { it.openTime < event.candles.first().openTime }
             // The current candle may still alert later, so only older keys are history.
             announced += keys.filter { it.openTime < reference }
             if (alertMode == AlertMode.OFF) return@collect

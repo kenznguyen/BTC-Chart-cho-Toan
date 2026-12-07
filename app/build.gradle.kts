@@ -46,5 +46,7 @@ dependencies {
     implementation(libs.androidx.compose.material3)
     implementation(libs.okhttp)
     testImplementation(libs.junit)
+    // Real org.json on the JVM: android.jar only ships throwing stubs for unit tests.
+    testImplementation(libs.org.json)
     debugImplementation(libs.androidx.compose.ui.tooling)
 }

@@ -15,5 +15,5 @@ internal fun saveIndicatorSettings(context: Context, settings: IndicatorSettings
     context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         .edit()
         .putString(KEY, settings.toStorageString())
-        .apply()
+        .commit() // durable before the service is (re)started with this mode
 }
