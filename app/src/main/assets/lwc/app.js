@@ -28,6 +28,7 @@
   var priceLine = null;
   var boxPrimitive = null;
   var retestMarkers = null;
+  var swingMarkers = null;
   var pendingSize = null;
 
   window.AppResize = function (width, height) { resize(width, height); };
@@ -157,6 +158,7 @@
       boxPrimitive = createBoxPrimitive();
       candleSeries.attachPrimitive(boxPrimitive);
       retestMarkers = LightweightCharts.createSeriesMarkers(candleSeries, []);
+      swingMarkers = LightweightCharts.createSeriesMarkers(candleSeries, []);
 
       lines.pacLow = addLine(COLORS.pac, false);
       lines.pacClose = addLine(COLORS.pac, false);
@@ -223,7 +225,7 @@
         };
       });
       candleSeries.setData(candles);
-      candleSeries.setMarkers(payload.markers.map(function (m) {
+      swingMarkers.setMarkers(payload.markers.map(function (m) {
         var buy = m[1] === 0;
         return {
           time: times[m[0]],

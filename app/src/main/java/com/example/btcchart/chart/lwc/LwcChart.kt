@@ -7,7 +7,6 @@ import android.webkit.WebViewClient
 import androidx.core.view.doOnLayout
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -89,17 +88,15 @@ internal fun LwcChart(
     val context = LocalContext.current
     var readyCount by remember { mutableIntStateOf(0) }
     var webError by remember { mutableStateOf<String?>(null) }
-    var status by remember { mutableStateOf("webview-init") }
     val host = remember {
         createChartHost(
             context = context,
             onReady = { readyCount++ },
             onError = { message ->
                 webError = message
-                status = "js-error: $message"
                 onError(message)
             },
-            onStatus = { value -> status = value },
+            onStatus = {},
         )
     }
 
@@ -116,12 +113,6 @@ internal fun LwcChart(
         AndroidView(
             modifier = Modifier.fillMaxSize(),
             factory = { host.webView },
-        )
-
-        Text(
-            text = status,
-            style = MaterialTheme.typography.labelSmall,
-            modifier = Modifier.align(Alignment.TopStart),
         )
 
         if (isEmpty || lwcCandles.isEmpty() || webError != null) {
