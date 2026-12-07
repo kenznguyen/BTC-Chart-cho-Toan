@@ -17,14 +17,19 @@ internal data class LwcCandle(
 internal fun orderedCandles(candles: List<Candle>): List<Candle> =
     CandleMerger.merge(emptyList(), candles)
 
+/** Drops candles the chart cannot render. Every overlay must use this same list. */
+internal fun validCandles(candles: List<Candle>): List<Candle> =
+    candles.filter {
+        it.open.isFinite() && it.high.isFinite() && it.low.isFinite() && it.close.isFinite() &&
+            it.volume.isFinite()
+    }
+
+internal fun toLwcCandle(candle: Candle): LwcCandle =
+    LwcCandle(candle.openTime, candle.open, candle.high, candle.low, candle.close, candle.volume)
+
 /** Ordered candles as chart values, non-finite filtered, no volume in the price series. */
 internal fun toLwcCandles(candles: List<Candle>): List<LwcCandle> =
-    orderedCandles(candles)
-        .filter {
-            it.open.isFinite() && it.high.isFinite() && it.low.isFinite() && it.close.isFinite() &&
-                it.volume.isFinite()
-        }
-        .map { LwcCandle(it.openTime, it.open, it.high, it.low, it.close, it.volume) }
+    validCandles(orderedCandles(candles)).map(::toLwcCandle)
 
 /** Last finite close after the same ordering/dedupe, or null when empty. */
 internal fun latestClose(candles: List<Candle>): Double? =

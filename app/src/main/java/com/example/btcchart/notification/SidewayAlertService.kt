@@ -8,6 +8,7 @@ import android.os.Build
 import android.os.IBinder
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
+import com.example.btcchart.chart.lwc.AlertDirection
 import com.example.btcchart.chart.lwc.AlertMode
 import com.example.btcchart.chart.lwc.analyzeBreaksAndRetests
 import com.example.btcchart.chart.lwc.rsiSeries
@@ -42,6 +43,7 @@ class SidewayAlertService : Service() {
     private var alertMode = AlertMode.OFF
     private var latestPrice: Double? = null
     private var latestRsi: Double? = null
+    private val announced = mutableSetOf<AlertKey>()
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -71,7 +73,10 @@ class SidewayAlertService : Service() {
             ?: activeInterval
             ?: Timeframe.M1
         intent?.getStringExtra(EXTRA_MODE)?.let { name ->
-            runCatching { AlertMode.valueOf(name) }.getOrNull()?.let { alertMode = it }
+            runCatching { AlertMode.valueOf(name) }.getOrNull()?.let { mode ->
+                if (mode != alertMode) announced.clear() // re-seeded on the next snapshot
+                alertMode = mode
+            }
         }
         if (job == null || activeInterval != interval) {
             job?.cancel()
@@ -82,7 +87,7 @@ class SidewayAlertService : Service() {
     }
 
     private suspend fun monitor(interval: Timeframe) {
-        var lastAlertTime = -1L
+        var newestTime = -1L
         var initialized = false
         repository.observeCandles(
             BtcUsdt.EXCHANGE_SYMBOL,
@@ -96,28 +101,40 @@ class SidewayAlertService : Service() {
             latestPrice = price
             latestRsi = rsi
             SidewayAlertNotifier.updateMonitor(this, price, rsi)
-            if (!initialized) {
-                // The first snapshot is history: never notify for ranges that already happened.
-                lastAlertTime = event.candles.maxOf { it.openTime }
+
+            val reference = event.candles.maxOf { it.openTime }
+            if (!initialized || reference < newestTime) {
+                // First load or reconnect after a gap: never replay history as alerts.
+                announced.clear()
                 initialized = true
-                return@collect
             }
-            if (alertMode == AlertMode.OFF) return@collect
+            newestTime = reference
             val analysis = analyzeBreaksAndRetests(event.candles)
             val candidates = when (alertMode) {
                 AlertMode.BREAKOUT -> analysis.breakoutAlerts
                 AlertMode.RETEST -> analysis.alerts
                 AlertMode.BOTH -> analysis.breakoutAlerts + analysis.alerts
                 AlertMode.OFF -> emptyList()
-            }.sortedBy { it.openTime }
-            val fresh = candidates.filter { it.openTime > lastAlertTime }
-            if (fresh.isEmpty()) return@collect
+            }
+            val keys = candidates.map { AlertKey(it.openTime, it.direction, it.isBreakout) }.toSet()
+            // The current candle may still alert later, so only older keys are history.
+            announced += keys.filter { it.openTime < reference }
+            if (alertMode == AlertMode.OFF) return@collect
+            val fresh = candidates
+                .filter { AlertKey(it.openTime, it.direction, it.isBreakout) !in announced }
+                .sortedBy { it.openTime }
             fresh.forEach { alert ->
                 SidewayAlertNotifier.notifyAlert(this, alert, rsi ?: latestRsi)
-                lastAlertTime = maxOf(lastAlertTime, alert.openTime)
+                announced += AlertKey(alert.openTime, alert.direction, alert.isBreakout)
             }
         }
     }
+
+    private data class AlertKey(
+        val openTime: Long,
+        val direction: AlertDirection,
+        val isBreakout: Boolean,
+    )
 
     override fun onDestroy() {
         job?.cancel()

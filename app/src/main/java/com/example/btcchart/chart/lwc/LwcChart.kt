@@ -99,8 +99,9 @@ internal fun LwcChart(
         )
     }
 
-    val ordered = remember(candles) { orderedCandles(candles) }
-    val lwcCandles = remember(ordered) { toLwcCandles(ordered) }
+    // One ordered, renderable list drives the candles and every overlay, so indexes stay aligned.
+    val ordered = remember(candles) { validCandles(orderedCandles(candles)) }
+    val lwcCandles = remember(ordered) { ordered.map(::toLwcCandle) }
     val swing = remember(ordered, settings.pacLength, settings.signalLength) {
         swingTool(ordered, settings.pacLength, settings.signalLength)
     }

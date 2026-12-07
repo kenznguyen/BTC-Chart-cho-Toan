@@ -123,9 +123,10 @@ class ChartViewModelTest {
     }
 
     @Test
-    fun emptyHistoryKeepsNoFakeCandlesAndNoFalseConnected() {
+    fun emptyHistoryStillReportsConnectedAndClearsError() {
         val vm = viewModel()
 
+        repository.emit(CandleStreamEvent.Error("offline", retryable = true))
         repository.emit(CandleStreamEvent.Candles(emptyList()))
         repository.emit(CandleStreamEvent.Connection(ConnectionState.CONNECTED))
 
@@ -133,7 +134,8 @@ class ChartViewModelTest {
         assertTrue(state.candles.isEmpty())
         assertNull(state.lastUpdateAt)
         assertFalse(state.loading)
-        assertEquals(ConnectionState.LOADING, state.connectionState)
+        assertEquals(ConnectionState.CONNECTED, state.connectionState)
+        assertNull(state.error)
     }
 
     @Test
@@ -278,7 +280,8 @@ class ChartViewModelTest {
         repository.emit(CandleStreamEvent.Connection(ConnectionState.CONNECTED))
 
         assertTrue(vm.uiState.value.candles.isEmpty())
-        assertEquals(ConnectionState.LOADING, vm.uiState.value.connectionState)
+        // An empty but connected stream is honestly CONNECTED, not a stuck LOADING.
+        assertEquals(ConnectionState.CONNECTED, vm.uiState.value.connectionState)
     }
 
     @Test

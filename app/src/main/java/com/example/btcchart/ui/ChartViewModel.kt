@@ -183,7 +183,12 @@ class ChartViewModel(
                                 state.copy(connectionState = event.state)
 
                             state.candles.isEmpty() ->
-                                state.copy(loading = false, refreshing = false)
+                                state.copy(
+                                    connectionState = ConnectionState.CONNECTED,
+                                    loading = false,
+                                    refreshing = false,
+                                    error = null,
+                                )
 
                             else ->
                                 state.copy(

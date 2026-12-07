@@ -20,6 +20,15 @@ class LwcCandleAdapterTest {
     }
 
     @Test
+    fun validCandlesKeepsOrderAndDropsNonFinite() {
+        val candles = listOf(
+            candle(1_000, 8.0, 9.0, 7.0, Double.NaN),
+            candle(2_000, 8.0, 9.0, 7.0, 8.0),
+        )
+        assertEquals(listOf(2_000L), validCandles(candles).map { it.openTime })
+    }
+
+    @Test
     fun emptyAndNonFinite() {
         assertNull(latestClose(emptyList()))
         val candles = listOf(

@@ -178,8 +178,6 @@ internal class BinanceFuturesCandleRepository(
                                 BinanceKlineMapper.fromRestKline(symbol, interval, row, now)
                             }
                             publishSnapshot(CandleMerger.merge(snapshot, rows))
-                            attempt = 0
-                            consecutiveFailures = 0
                         }
                     }
 
@@ -191,8 +189,7 @@ internal class BinanceFuturesCandleRepository(
                         if (signal.generation != gen) continue // late event from an old socket
                         when (signal) {
                             is SocketSignal.Opened -> {
-                                attempt = 0
-                                consecutiveFailures = 0
+                                // A socket that opens and instantly closes must still count as a failure.
                                 trySend(CandleStreamEvent.Connection(ConnectionState.CONNECTED))
                             }
 
@@ -203,6 +200,8 @@ internal class BinanceFuturesCandleRepository(
                                     interval,
                                 ) ?: continue // malformed/foreign event: keep last valid candles
                                 applyLiveCandle(candle)
+                                attempt = 0
+                                consecutiveFailures = 0
                             }
 
                             is SocketSignal.Closed -> {
