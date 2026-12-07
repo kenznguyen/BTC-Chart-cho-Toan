@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">BTC Chart</string>
+    <string name="app_name">BTC Chart của Toàn</string>
 
     <string name="chart_symbol_display">Perpetual %1$s</string>
     <string name="chart_symbol_short">%1$s · Perp</string>
@@ -37,10 +37,10 @@
     <string name="indicator_apply">Apply</string>
     <string name="indicator_test_notification">Test notification</string>
     <string name="indicator_alert">Retest alert</string>
-    <string name="alert_channel_monitor">Retest monitor</string>
+    <string name="alert_channel_monitor">Monitor BTC</string>
     <string name="alert_channel">Retest alerts</string>
-    <string name="alert_monitor_title">Watching BTCUSDT.P</string>
-    <string name="alert_monitor_text">Confirmed retest alerts are on</string>
+    <string name="alert_monitor_title">Monitor theo dõi giá và RSI BTC</string>
+    <string name="alert_monitor_text">Đang theo dõi BTCUSDT.P · giá và RSI</string>
     <string name="alert_title">BTCUSDT.P retest</string>
     <string name="alert_text">%1$s retest at %2$s</string>
     <string name="alert_direction_up">Upside</string>

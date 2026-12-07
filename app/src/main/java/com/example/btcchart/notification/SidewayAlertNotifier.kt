@@ -6,6 +6,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import com.example.btcchart.MainActivity
@@ -17,9 +18,16 @@ import java.util.Locale
 /** Two channels: a quiet persistent monitor channel and a high-importance alert channel. */
 internal object SidewayAlertNotifier {
     const val MONITOR_CHANNEL = "sideway_monitor"
-    const val ALERT_CHANNEL = "sideway_alerts"
+    const val ALERT_CHANNEL = "sideway_alerts_v2"
     const val MONITOR_ID = 1001
     private const val ALERT_ID = 1002
+    private val VIBRATION = longArrayOf(
+        0, 400, 100, 400, 100, 400, 100, 400, 100, 400,
+        100, 400, 100, 400, 100, 400, 100, 400, 100, 400,
+    )
+
+    private fun alertSound(context: Context): Uri =
+        Uri.parse("android.resource://${context.packageName}/${R.raw.alert_beep}")
 
     fun createChannels(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
@@ -36,7 +44,11 @@ internal object SidewayAlertNotifier {
                 ALERT_CHANNEL,
                 context.getString(R.string.alert_channel),
                 NotificationManager.IMPORTANCE_HIGH,
-            ),
+            ).apply {
+                enableVibration(true)
+                vibrationPattern = VIBRATION
+                setSound(alertSound(context), null)
+            },
         )
     }
 
@@ -72,6 +84,9 @@ internal object SidewayAlertNotifier {
             .setContentTitle(context.getString(R.string.alert_title))
             .setContentText(text)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setSound(alertSound(context))
+            .setVibrate(VIBRATION)
+            .setOnlyAlertOnce(false)
             .setAutoCancel(true)
             .setContentIntent(openApp(context))
             .build()

@@ -1,21 +1,24 @@
 package com.example.btcchart.ui
 
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.example.btcchart.R
 import com.example.btcchart.domain.Timeframe
+import kotlin.math.abs
 
 /** App-facing timeframe labels. Exactly the six entries declared in the domain. */
 internal fun Timeframe.displayLabelRes(): Int = when (this) {
@@ -27,36 +30,61 @@ internal fun Timeframe.displayLabelRes(): Int = when (this) {
     Timeframe.D1 -> R.string.timeframe_d1
 }
 
-/** Six compact selectable timeframes in one scrollable row. */
+/** Swipe left/right to step through timeframes; tapping a chip still selects it. */
 @Composable
 fun TimeframeSelector(
     selected: Timeframe,
     onSelect: (Timeframe) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Row(
-        modifier = modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        Timeframe.entries.forEach { timeframe ->
-            val isSelected = timeframe == selected
-            Surface(
-                onClick = { onSelect(timeframe) },
-                shape = RoundedCornerShape(8.dp),
-                color = if (isSelected) {
-                    MaterialTheme.colorScheme.secondaryContainer
-                } else {
-                    MaterialTheme.colorScheme.surfaceVariant
-                },
-            ) {
-                Text(
-                    text = stringResource(timeframe.displayLabelRes()),
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
-                    style = MaterialTheme.typography.labelMedium,
-                    maxLines = 1,
-                    softWrap = false,
+    val entries = Timeframe.entries
+    Box(
+        modifier
+            .fillMaxWidth()
+            .pointerInput(selected) {
+                var totalDrag = 0f
+                detectHorizontalDragGestures(
+                    onDragStart = { totalDrag = 0f },
+                    onDragEnd = {
+                        if (abs(totalDrag) < SWIPE_THRESHOLD) return@detectHorizontalDragGestures
+                        val current = entries.indexOf(selected)
+                        val step = if (totalDrag < 0) 1 else -1
+                        val next = (current + step).coerceIn(entries.indices)
+                        if (next != current) onSelect(entries[next])
+                    },
+                    onHorizontalDrag = { _, amount -> totalDrag += amount },
                 )
+            }
+            .pointerInput(selected) {
+                detectTapGestures { offset ->
+                    val width = size.width.toFloat() / entries.size
+                    val index = (offset.x / width).toInt().coerceIn(entries.indices)
+                    onSelect(entries[index])
+                }
+            },
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            entries.forEach { timeframe ->
+                val isSelected = timeframe == selected
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = if (isSelected) {
+                        MaterialTheme.colorScheme.secondaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.surfaceVariant
+                    },
+                ) {
+                    Text(
+                        text = stringResource(timeframe.displayLabelRes()),
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                        style = MaterialTheme.typography.labelMedium,
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                }
             }
         }
     }
 }
+
+private const val SWIPE_THRESHOLD = 36f
