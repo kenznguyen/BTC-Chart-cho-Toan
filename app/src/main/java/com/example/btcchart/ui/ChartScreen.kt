@@ -335,6 +335,13 @@ private fun IndicatorSheet(
             LengthField(R.string.indicator_rsi_length, draft.rsiLength) {
                 draft = draft.copy(rsiLength = it)
             }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Switch(
+                    checked = draft.boxesEnabled,
+                    onCheckedChange = { draft = draft.copy(boxesEnabled = it) },
+                )
+                Text(stringResource(R.string.indicator_boxes))
+            }
             Text(
                 text = stringResource(R.string.indicator_alert),
                 style = MaterialTheme.typography.labelMedium,

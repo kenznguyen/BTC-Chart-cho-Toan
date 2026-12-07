@@ -18,12 +18,11 @@ import java.util.Locale
 /** Two channels: a quiet persistent monitor channel and a high-importance alert channel. */
 internal object SidewayAlertNotifier {
     const val MONITOR_CHANNEL = "sideway_monitor_v2"
-    const val ALERT_CHANNEL = "sideway_alerts_v2"
+    const val ALERT_CHANNEL = "sideway_alerts_v3"
     const val MONITOR_ID = 1001
     private const val ALERT_ID = 1002
     private val VIBRATION = longArrayOf(
-        0, 400, 100, 400, 100, 400, 100, 400, 100, 400,
-        100, 400, 100, 400, 100, 400, 100, 400, 100, 400,
+        0, 400, 100, 400, 100, 400, 100, 400, 100, 400, 100, 400,
     )
 
     private fun alertSound(context: Context): Uri =

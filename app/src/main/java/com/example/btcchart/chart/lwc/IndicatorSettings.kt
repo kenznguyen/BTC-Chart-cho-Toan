@@ -12,6 +12,7 @@ internal data class IndicatorSettings(
     val rsiLength: Int = 14,
     val barColorsEnabled: Boolean = true,
     val alertMode: AlertMode = AlertMode.OFF,
+    val boxesEnabled: Boolean = true,
 ) {
     val alertEnabled: Boolean get() = alertMode != AlertMode.OFF
 
@@ -31,6 +32,7 @@ internal data class IndicatorSettings(
         barColorsEnabled,
         alertEnabled, // legacy alert toggle slot
         alertMode.name,
+        boxesEnabled,
     ).joinToString(";")
 
     companion object {
@@ -40,7 +42,7 @@ internal data class IndicatorSettings(
 
         fun fromStorageString(value: String?): IndicatorSettings {
             val parts = value?.split(";") ?: return Default
-            if (parts.size !in 5..9) return Default
+            if (parts.size !in 5..10) return Default
             val sonic = parts[0].toBooleanStrictOrNull() ?: return Default
             val rsi = parts[1].toBooleanStrictOrNull() ?: return Default
             val pac = parts[2].toIntOrNull() ?: return Default
@@ -52,8 +54,9 @@ internal data class IndicatorSettings(
             val mode = parts.getOrNull(8)?.let { name ->
                 runCatching { AlertMode.valueOf(name) }.getOrNull()
             } ?: if (legacyAlert) AlertMode.RETEST else AlertMode.OFF
+            val boxes = parts.getOrNull(9)?.toBooleanStrictOrNull() ?: true
             return IndicatorSettings(
-                sonic, rsi, pac, signal, rsiLength, barColors, mode,
+                sonic, rsi, pac, signal, rsiLength, barColors, mode, boxes,
             ).clamped()
         }
     }

@@ -172,7 +172,7 @@ internal fun LwcChart(
                 retests = retests,
                 pacVisible = settings.sonicEnabled,
                 rsiVisible = settings.rsiEnabled,
-                boxesVisible = settings.alertEnabled,
+                boxesVisible = settings.boxesEnabled,
                 barColorsEnabled = settings.sonicEnabled && settings.barColorsEnabled,
                 volumeAverage = volumeData.first,
                 volumeDeviation = volumeData.second,

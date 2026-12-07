@@ -65,6 +65,14 @@ class IndicatorSettingsTest {
     }
 
     @Test
+    fun boxesAreOnByDefaultAndToggleSurvivesStorage() {
+        assertTrue(IndicatorSettings.Default.boxesEnabled)
+        val settings = IndicatorSettings(boxesEnabled = false)
+        val parsed = IndicatorSettings.fromStorageString(settings.toStorageString())
+        assertFalse(parsed.boxesEnabled)
+    }
+
+    @Test
     fun barColorToggleRoundTrips() {
         val settings = IndicatorSettings(barColorsEnabled = false)
         val parsed = IndicatorSettings.fromStorageString(settings.toStorageString())

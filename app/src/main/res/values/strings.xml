@@ -36,6 +36,7 @@
     <string name="indicator_rsi_length">RSI length</string>
     <string name="indicator_apply">Apply</string>
     <string name="indicator_test_notification">Test notification</string>
+    <string name="indicator_boxes">Show sideway box</string>
     <string name="indicator_alert">Alert type</string>
     <string name="alert_mode_off">Off</string>
     <string name="alert_mode_breakout">Breakout</string>

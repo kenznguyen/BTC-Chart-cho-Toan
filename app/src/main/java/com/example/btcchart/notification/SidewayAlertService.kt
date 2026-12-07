@@ -112,7 +112,7 @@ class SidewayAlertService : Service() {
                 ?.takeIf { it.openTime > lastAlertTime }
                 ?: return@collect
             lastAlertTime = alert.openTime
-            SidewayAlertNotifier.notifyAlert(this, alert, rsi)
+            SidewayAlertNotifier.notifyAlert(this, alert, rsi ?: latestRsi)
         }
     }
 
