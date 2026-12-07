@@ -6,7 +6,6 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -33,7 +32,6 @@ private fun createChartHost(
     context: Context,
     onReady: () -> Unit,
     onError: (String) -> Unit,
-    onStatus: (String) -> Unit,
 ): ChartHost {
     lateinit var bridge: LwcBridge
     val webView = WebView(context).apply {
@@ -41,13 +39,9 @@ private fun createChartHost(
         settings.domStorageEnabled = false
         settings.allowFileAccessFromFileURLs = true
         settings.allowUniversalAccessFromFileURLs = false
-        bridge = LwcBridge(this, onReady, onError, onStatus)
+        bridge = LwcBridge(this, onReady, onError)
         addJavascriptInterface(bridge, "AppBridge")
         webViewClient = object : WebViewClient() {
-            override fun onPageFinished(view: WebView, url: String) {
-                onStatus("page-loaded")
-            }
-
             override fun onReceivedError(
                 view: WebView,
                 request: android.webkit.WebResourceRequest,
@@ -62,7 +56,6 @@ private fun createChartHost(
             }
         }
     }
-    onStatus("webview-created")
     return ChartHost(webView, bridge)
 }
 
@@ -84,17 +77,14 @@ internal fun LwcChart(
     val context = LocalContext.current
     var readyCount by remember { mutableIntStateOf(0) }
     var webError by remember { mutableStateOf<String?>(null) }
-    var status by remember { mutableStateOf("init") }
     val host = remember {
         createChartHost(
             context = context,
             onReady = { readyCount++ },
             onError = { message ->
                 webError = message
-                status = "js-error: $message"
                 onError(message)
             },
-            onStatus = { value -> status = value },
         )
     }
 
@@ -111,12 +101,6 @@ internal fun LwcChart(
         AndroidView(
             modifier = Modifier.fillMaxSize(),
             factory = { host.webView },
-        )
-
-        Text(
-            text = status,
-            style = MaterialTheme.typography.labelSmall,
-            modifier = Modifier.align(Alignment.TopStart),
         )
 
         if (isEmpty || lwcCandles.isEmpty() || webError != null) {

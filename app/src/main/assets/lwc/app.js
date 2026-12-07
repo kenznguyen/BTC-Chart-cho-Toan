@@ -28,57 +28,10 @@
   var priceLine = null;
   var boxPrimitive = null;
   var retestMarkers = null;
-  var pendingSize = null;
-  var lastCandleCount = 0;
 
   window.onerror = function (message, source, line) {
     AppBridge.error(String(message) + ' @' + line);
   };
-
-  function reportPixels() {
-    var canvases = document.querySelectorAll('#chart canvas');
-    var info = [];
-    for (var i = 0; i < canvases.length; i++) {
-      var canvas = canvases[i];
-      try {
-        var ctx = canvas.getContext('2d');
-        var data = ctx.getImageData(0, 0, Math.min(canvas.width, 60), Math.min(canvas.height, 60)).data;
-        var colored = 0;
-        for (var p = 0; p < data.length; p += 4) {
-          if (data[p] !== 255 || data[p + 1] !== 255 || data[p + 2] !== 255) colored++;
-        }
-        info.push(canvas.width + 'x' + canvas.height + ':' + colored);
-      } catch (e) {
-        info.push('read-fail');
-      }
-    }
-    var largest = null;
-    for (var j = 0; j < canvases.length; j++) {
-      if (!largest || canvases[j].width * canvases[j].height > largest.width * largest.height) {
-        largest = canvases[j];
-      }
-    }
-    var center = 'none';
-    if (largest) {
-      try {
-        var ctx2 = largest.getContext('2d');
-        var px = ctx2.getImageData(
-          Math.floor(largest.width / 2),
-          Math.floor(largest.height / 2), 1, 1,
-        ).data;
-        center = px[0] + ',' + px[1] + ',' + px[2] + ',' + px[3];
-      } catch (e) {
-        center = 'read-fail';
-      }
-    }
-    var range = chart ? JSON.stringify(chart.timeScale().getVisibleLogicalRange()) : 'no-chart';
-    AppBridge.status(
-      'canvas[' + canvases.length + '] data=' + lastCandleCount +
-      ' center=' + center + ' range=' + range,
-    );
-  }
-
-  window.AppResize = function (width, height) { resize(width, height); };
 
   function fail(e) {
     AppBridge.error(String((e && e.message) || e));
@@ -185,8 +138,13 @@
 
   function init() {
     try {
-      chart = LightweightCharts.createChart(document.getElementById('chart'), {
-        autoSize: true,
+      var element = document.getElementById('chart');
+      element.style.width = window.innerWidth + 'px';
+      element.style.height = window.innerHeight + 'px';
+      chart = LightweightCharts.createChart(element, {
+        width: window.innerWidth,
+        height: window.innerHeight,
+        autoSize: false,
         layout: { textColor: '#1F2937' },
         timeScale: { timeVisible: true, secondsVisible: false }
       });
@@ -234,12 +192,7 @@
       });
       rsiPane.setStretchFactor(0.35);
 
-      window.App = { update: update, setViewport: setViewport, resize: resize };
-      if (pendingSize) {
-        resize(pendingSize.width, pendingSize.height);
-        pendingSize = null;
-      }
-      AppBridge.status('js-ready');
+      window.App = { update: update, setViewport: setViewport };
       AppBridge.ready();
     } catch (e) {
       fail(e);
@@ -269,7 +222,6 @@
         };
       });
       candleSeries.setData(candles);
-      lastCandleCount = candles.length;
       retestMarkers.setMarkers(payload.labels.map(function (label) {
         return {
           time: times[label[0]],
@@ -307,21 +259,7 @@
           title: ''
         });
       }
-      AppBridge.status('data-ok');
-      setTimeout(reportPixels, 150);
-    } catch (e) {
-      fail(e);
-    }
-  }
 
-  function resize(width, height) {
-    if (!chart) {
-      pendingSize = { width: width, height: height };
-      return;
-    }
-    try {
-      chart.resize(width, height, true);
-      AppBridge.status('resized ' + width + 'x' + height);
     } catch (e) {
       fail(e);
     }
@@ -329,9 +267,7 @@
 
   function setViewport(from, to) {
     try {
-      var end = Math.min(to - 1, lastCandleCount - 1);
-      chart.timeScale().setVisibleLogicalRange({ from: from, to: end });
-      AppBridge.status('viewport ' + from + '..' + end);
+      chart.timeScale().setVisibleLogicalRange({ from: from, to: to - 1 });
     } catch (e) {
       fail(e);
     }
