@@ -142,13 +142,17 @@ class ChartViewModel(
                         val next = event.candles.forSelection(state.selectedTimeframe)
                         // Non-empty candles that all belong to another interval are a late event.
                         val foreign = event.candles.isNotEmpty() && next.isEmpty()
-                        if (!foreign) snapshotToken = token
+                        // An empty snapshot carries no interval, so it only counts on the very
+                        // first load; after a switch/resume real data must prove the stream.
+                        if (!foreign && (event.candles.isNotEmpty() || !state.refreshing)) {
+                            snapshotToken = token
+                        }
                         state.copy(
                             candles = next,
                             // A shared stream does not replay CONNECTED, so data after a resume
                             // proves the connection is alive.
                             connectionState = if (
-                                !foreign && state.refreshing &&
+                                !foreign && event.candles.isNotEmpty() && state.refreshing &&
                                 state.connectionState == ConnectionState.LOADING
                             ) ConnectionState.CONNECTED else state.connectionState,
                             loading = false,

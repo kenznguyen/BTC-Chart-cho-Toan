@@ -284,6 +284,19 @@ class ChartViewModelTest {
     }
 
     @Test
+    fun emptySnapshotFromOldIntervalDoesNotMarkTheNewOneConnected() {
+        val vm = viewModel()
+        repository.emit(CandleStreamEvent.Candles(listOf(candle())))
+        vm.onTimeframeSelected(Timeframe.H4)
+
+        repository.emit(CandleStreamEvent.Candles(emptyList()))
+        repository.emit(CandleStreamEvent.Connection(ConnectionState.CONNECTED))
+
+        assertTrue(vm.uiState.value.candles.isEmpty())
+        assertEquals(ConnectionState.LOADING, vm.uiState.value.connectionState)
+    }
+
+    @Test
     fun resumeWithSharedStreamRecoversConnectedFromData() {
         val vm = viewModel()
         repository.emit(CandleStreamEvent.Candles(listOf(candle())))
