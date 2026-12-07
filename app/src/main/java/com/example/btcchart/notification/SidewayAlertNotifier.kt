@@ -37,7 +37,9 @@ internal object SidewayAlertNotifier {
                 MONITOR_CHANNEL,
                 context.getString(R.string.alert_channel_monitor),
                 NotificationManager.IMPORTANCE_LOW,
-            ),
+            ).apply {
+                setLockscreenVisibility(Notification.VISIBILITY_PUBLIC)
+            },
         )
         manager.createNotificationChannel(
             NotificationChannel(
@@ -52,14 +54,34 @@ internal object SidewayAlertNotifier {
         )
     }
 
-    fun monitorNotification(context: Context): Notification =
+    fun monitorNotification(context: Context, price: Double, rsi: Double?): Notification =
         NotificationCompat.Builder(context, MONITOR_CHANNEL)
             .setSmallIcon(R.drawable.ic_launcher)
             .setContentTitle(context.getString(R.string.alert_monitor_title))
-            .setContentText(context.getString(R.string.alert_monitor_text))
+            .setContentText(
+                context.getString(
+                    R.string.alert_monitor_text,
+                    String.format(Locale.US, "%.2f", price),
+                    rsi?.let { String.format(Locale.US, "%.2f", it) } ?: "—",
+                ),
+            )
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setOngoing(true)
             .setContentIntent(openApp(context))
             .build()
+
+    fun serviceNotification(context: Context): Notification =
+        NotificationCompat.Builder(context, MONITOR_CHANNEL)
+            .setSmallIcon(R.drawable.ic_launcher)
+            .setContentTitle(context.getString(R.string.alert_service_title))
+            .setContentText(context.getString(R.string.alert_service_text))
+            .setOngoing(true)
+            .setContentIntent(openApp(context))
+            .build()
+
+    fun cancelMonitor(context: Context) {
+        context.getSystemService(NotificationManager::class.java).cancel(MONITOR_ID)
+    }
 
     fun notifyTest(context: Context, price: Double) {
         createChannels(context)

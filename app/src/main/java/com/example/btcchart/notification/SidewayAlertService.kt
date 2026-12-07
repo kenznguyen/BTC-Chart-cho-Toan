@@ -53,7 +53,7 @@ class SidewayAlertService : Service() {
         ServiceCompat.startForeground(
             this,
             SidewayAlertNotifier.MONITOR_ID,
-            SidewayAlertNotifier.monitorNotification(this),
+            SidewayAlertNotifier.serviceNotification(this),
             type,
         )
         val interval = Timeframe.fromExchangeInterval(intent?.getStringExtra(EXTRA_INTERVAL))
