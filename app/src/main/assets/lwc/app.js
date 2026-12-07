@@ -30,6 +30,7 @@
   var retestMarkers = null;
   var swingMarkers = null;
   var pendingSize = null;
+  var lastCandleCount = 0;
 
   window.onerror = function (message, source, line) {
     AppBridge.error(String(message) + ' @' + line);
@@ -52,7 +53,30 @@
         info.push('read-fail');
       }
     }
-    AppBridge.status('canvas[' + canvases.length + '] ' + info.join(' '));
+    var largest = null;
+    for (var j = 0; j < canvases.length; j++) {
+      if (!largest || canvases[j].width * canvases[j].height > largest.width * largest.height) {
+        largest = canvases[j];
+      }
+    }
+    var center = 'none';
+    if (largest) {
+      try {
+        var ctx2 = largest.getContext('2d');
+        var px = ctx2.getImageData(
+          Math.floor(largest.width / 2),
+          Math.floor(largest.height / 2), 1, 1,
+        ).data;
+        center = px[0] + ',' + px[1] + ',' + px[2] + ',' + px[3];
+      } catch (e) {
+        center = 'read-fail';
+      }
+    }
+    var range = chart ? JSON.stringify(chart.timeScale().getVisibleLogicalRange()) : 'no-chart';
+    AppBridge.status(
+      'canvas[' + canvases.length + '] data=' + lastCandleCount +
+      ' center=' + center + ' range=' + range,
+    );
   }
 
   window.AppResize = function (width, height) { resize(width, height); };
@@ -249,6 +273,7 @@
         };
       });
       candleSeries.setData(candles);
+      lastCandleCount = candles.length;
       swingMarkers.setMarkers(payload.markers.map(function (m) {
         var buy = m[1] === 0;
         return {
