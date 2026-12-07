@@ -15,6 +15,7 @@ import com.example.btcchart.data.CandleStreamEvent
 import com.example.btcchart.data.binance.BinanceFuturesCandleRepository
 import com.example.btcchart.domain.BtcUsdt
 import com.example.btcchart.domain.Timeframe
+import com.example.btcchart.ui.loadIndicatorSettings
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -47,6 +48,7 @@ class SidewayAlertService : Service() {
     override fun onCreate() {
         super.onCreate()
         SidewayAlertNotifier.createChannels(this)
+        alertMode = loadIndicatorSettings(this).alertMode
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -108,11 +110,12 @@ class SidewayAlertService : Service() {
                 AlertMode.BOTH -> analysis.breakoutAlerts + analysis.alerts
                 AlertMode.OFF -> emptyList()
             }.sortedBy { it.openTime }
-            val alert = candidates.lastOrNull()
-                ?.takeIf { it.openTime > lastAlertTime }
-                ?: return@collect
-            lastAlertTime = alert.openTime
-            SidewayAlertNotifier.notifyAlert(this, alert, rsi ?: latestRsi)
+            val fresh = candidates.filter { it.openTime > lastAlertTime }
+            if (fresh.isEmpty()) return@collect
+            fresh.forEach { alert ->
+                SidewayAlertNotifier.notifyAlert(this, alert, rsi ?: latestRsi)
+                lastAlertTime = maxOf(lastAlertTime, alert.openTime)
+            }
         }
     }
 

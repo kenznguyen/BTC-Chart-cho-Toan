@@ -96,6 +96,7 @@ internal class BinanceFuturesCandleRepository(
         historyLimit: Int,
     ): Flow<CandleStreamEvent> = callbackFlow {
         val signals = Channel<SocketSignal>(64, BufferOverflow.DROP_OLDEST)
+        val snapshotLimit = maxOf(historyLimit, MAX_SNAPSHOT)
         var socket: CandleTransport.StreamHandle? = null
         var snapshot: List<Candle> = emptyList()
         var hasSnapshot = false
@@ -115,10 +116,11 @@ internal class BinanceFuturesCandleRepository(
         }
 
         fun publishSnapshot(next: List<Candle>) {
-            val changed = !hasSnapshot || next != snapshot
-            snapshot = next
+            val capped = if (next.size > snapshotLimit) next.takeLast(snapshotLimit) else next
+            val changed = !hasSnapshot || capped != snapshot
+            snapshot = capped
             hasSnapshot = true
-            if (changed) trySend(CandleStreamEvent.Candles(next))
+            if (changed) trySend(CandleStreamEvent.Candles(capped))
         }
 
         fun applyLiveCandle(candle: Candle) {
@@ -263,6 +265,8 @@ internal class BinanceFuturesCandleRepository(
         const val DEFAULT_INITIAL_RETRY_DELAY_MS = 1_000L
         const val DEFAULT_MAX_RETRY_DELAY_MS = 30_000L
         const val DEFAULT_MAX_CONSECUTIVE_FAILURES = 5
+        /** Keep history bounded even when callers pass a small REST limit. */
+        const val MAX_SNAPSHOT = 1_500
     }
 }
 
@@ -313,16 +317,25 @@ internal class OkHttpCandleTransport(
                         )
                         return
                     }
-                    val rows = BinanceJson.restKlines(it.body.string())
-                    continuation.resumeWith(
-                        Result.success(
+                    val result = try {
+                        val body = it.body?.string()
+                        if (body == null) {
+                            CandleFetchResult.Failure("Empty history response", retryable = true)
+                        } else {
+                            val rows = BinanceJson.restKlines(body)
                             if (rows == null) {
                                 CandleFetchResult.Failure("Malformed history response", retryable = true)
                             } else {
                                 CandleFetchResult.Success(rows)
-                            },
-                        ),
-                    )
+                            }
+                        }
+                    } catch (e: IOException) {
+                        CandleFetchResult.Failure(
+                            e.message ?: "History response read failed",
+                            retryable = true,
+                        )
+                    }
+                    continuation.resumeWith(Result.success(result))
                 }
             }
         })

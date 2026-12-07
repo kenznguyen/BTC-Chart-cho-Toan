@@ -442,4 +442,22 @@ class BinanceFuturesCandleRepositoryTest {
             events.last(),
         )
     }
+
+    @Test
+    fun historyIsCappedEvenWithASmallRestLimit() = runBlocking {
+        val transport = FakeCandleTransport()
+        val rows = (0 until 1_502).map { i ->
+            Fixture.row(openTime = Fixture.OPEN_TIME + i * 60_000L)
+        }
+        transport.history += CandleFetchResult.Success(rows)
+        val events = withTimeout(5_000) {
+            repository(transport).observeCandles(BtcUsdt.EXCHANGE_SYMBOL, Timeframe.M1, 1)
+                .take(2)
+                .toList()
+        }
+
+        val candles = snapshot(events[1])
+        assertEquals(BinanceFuturesCandleRepository.MAX_SNAPSHOT, candles.size)
+        assertEquals(rows[2][0], candles.first().openTime)
+    }
 }

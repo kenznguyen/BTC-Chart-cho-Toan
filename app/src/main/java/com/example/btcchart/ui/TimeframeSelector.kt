@@ -1,7 +1,7 @@
 package com.example.btcchart.ui
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -55,19 +55,13 @@ fun TimeframeSelector(
                     },
                     onHorizontalDrag = { _, amount -> totalDrag += amount },
                 )
-            }
-            .pointerInput(selected) {
-                detectTapGestures { offset ->
-                    val width = size.width.toFloat() / entries.size
-                    val index = (offset.x / width).toInt().coerceIn(entries.indices)
-                    onSelect(entries[index])
-                }
             },
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             entries.forEach { timeframe ->
                 val isSelected = timeframe == selected
                 Surface(
+                    modifier = Modifier.clickable { onSelect(timeframe) },
                     shape = RoundedCornerShape(8.dp),
                     color = if (isSelected) {
                         MaterialTheme.colorScheme.primaryContainer

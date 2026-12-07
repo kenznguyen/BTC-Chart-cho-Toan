@@ -14,13 +14,14 @@ import com.example.btcchart.R
 import com.example.btcchart.chart.lwc.AlertDirection
 import com.example.btcchart.chart.lwc.SidewayAlert
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicInteger
 
 /** Two channels: a quiet persistent monitor channel and a high-importance alert channel. */
 internal object SidewayAlertNotifier {
     const val MONITOR_CHANNEL = "sideway_monitor_v2"
     const val ALERT_CHANNEL = "sideway_alerts_v3"
     const val MONITOR_ID = 1001
-    private const val ALERT_ID = 1002
+    private val alertIds = AtomicInteger(2_000)
     private val VIBRATION = longArrayOf(
         0, 400, 100, 400, 100, 400, 100, 400, 100, 400, 100, 400,
     )
@@ -107,7 +108,8 @@ internal object SidewayAlertNotifier {
             .setAutoCancel(true)
             .setContentIntent(openApp(context))
             .build()
-        context.getSystemService(NotificationManager::class.java).notify(ALERT_ID, notification)
+        context.getSystemService(NotificationManager::class.java)
+            .notify(alertIds.getAndIncrement(), notification)
     }
 
     private fun openApp(context: Context): PendingIntent {

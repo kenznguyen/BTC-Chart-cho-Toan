@@ -218,7 +218,7 @@ private fun updateRetest(
 
     if (state.activeBar < 0) return
     val since = index - state.activeBar
-    if (since > 0 && since <= config.retestValidBars && confirmed && !state.occurred) {
+    if (since > 0 && since <= config.retestValidBars && active && confirmed && !state.occurred) {
         alerts += SidewayAlert(candle.openTime, direction, candle.close)
         state.occurred = true
     }

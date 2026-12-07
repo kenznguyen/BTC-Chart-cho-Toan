@@ -79,6 +79,19 @@ class BreaksAndRetestsTest {
     }
 
     @Test
+    fun retestDoesNotConfirmWhenConditionIsAlreadyFalse() {
+        val candles = supportCandles() + listOf(
+            c(5, high = 102.0, low = 84.0, close = 85.0),
+            c(6, high = 88.0, low = 83.0, close = 84.0),
+            c(7, high = 88.0, low = 82.0, close = 84.0),
+            c(8, high = 95.0, low = 80.0, close = 95.0),
+            c(9, high = 89.0, low = 70.0, close = 70.0),
+        )
+        val result = analyzeBreaksAndRetests(candles, config)
+        assertTrue(result.alerts.isEmpty())
+    }
+
+    @Test
     fun breakoutAlertsAreReportedSeparately() {
         val candles = supportCandles() +
             c(5, high = 102.0, low = 84.0, close = 85.0) +
