@@ -49,6 +49,14 @@ internal object SidewayAlertNotifier {
             .setContentIntent(openApp(context))
             .build()
 
+    fun notifyTest(context: Context, price: Double) {
+        createChannels(context)
+        notifyAlert(
+            context,
+            SidewayAlert(System.currentTimeMillis(), AlertDirection.UP, price),
+        )
+    }
+
     fun notifyAlert(context: Context, alert: SidewayAlert) {
         val direction = when (alert.direction) {
             AlertDirection.UP -> context.getString(R.string.alert_direction_up)

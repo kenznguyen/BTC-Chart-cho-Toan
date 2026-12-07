@@ -30,6 +30,7 @@
   var rsiValueLine = null;
   var volumeValueLine = null;
   var volumeMarkers = null;
+  var lastRsiVisible = true;
   var priceLine = null;
   var times = [];
   var boxPrimitive = null;
@@ -208,24 +209,11 @@
         scaleMargins: { top: 0.60, bottom: 0 },
         visible: false,
       });
-      rsiSeries.createPriceLine({
-        price: 70,
-        color: COLORS.axis,
-        axisLabelVisible: true,
-        title: ''
-      });
-      rsiSeries.createPriceLine({
-        price: 30,
-        color: COLORS.axis,
-        axisLabelVisible: true,
-        title: ''
-      });
       rsiPane.setStretchFactor(0.35);
 
-      chart.subscribeClick(function (param) {
-        if (param.time === undefined) return;
-        var index = times.indexOf(param.time);
-        if (index >= 0) AppBridge.crosshair(index);
+      chart.subscribeCrosshairMove(function (param) {
+        var index = param.time === undefined ? -1 : times.indexOf(param.time);
+        AppBridge.crosshair(index);
       });
 
       window.App = { update: update, setViewport: setViewport };
@@ -283,14 +271,11 @@
       var averages = payload.volumeAvg || [];
       var deviations = payload.volumeStd || [];
       var flags = payload.volumeFlags || [];
-      var flagColors = [null, '#EAB308', '#F97316', '#A855F7'];
       volumeSeries.setData(volumes.map(function (value, i) {
-        var flag = flags[i] || 0;
         return {
           time: times[i],
           value: value,
-          color: flagColors[flag] ||
-            (candles[i][3] >= candles[i][0] ? '#22C55E' : '#EF4444')
+          color: candles[i][3] >= candles[i][0] ? '#22C55E' : '#EF4444'
         };
       }));
       volumeAvgSeries.setData(lineData(times, averages));
@@ -349,7 +334,10 @@
         });
       }
       rsiSeries.applyOptions({ visible: payload.visible.rsi });
-      rsiPane.setStretchFactor(payload.visible.rsi ? 0.35 : 0);
+      if (payload.visible.rsi !== lastRsiVisible) {
+        rsiPane.setStretchFactor(payload.visible.rsi ? 0.35 : 0);
+        lastRsiVisible = payload.visible.rsi;
+      }
 
       if (priceLine !== null) {
         candleSeries.removePriceLine(priceLine);

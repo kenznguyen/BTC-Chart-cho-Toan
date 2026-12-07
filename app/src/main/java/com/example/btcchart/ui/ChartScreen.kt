@@ -52,6 +52,7 @@ import com.example.btcchart.chart.lwc.formatVolume
 import com.example.btcchart.chart.lwc.volume24h
 import com.example.btcchart.data.ConnectionState
 import com.example.btcchart.domain.BtcUsdt
+import com.example.btcchart.notification.SidewayAlertNotifier
 import com.example.btcchart.notification.SidewayAlertService
 import androidx.core.content.ContextCompat
 
@@ -94,12 +95,22 @@ fun ChartScreen(
     var showIndicators by remember { mutableStateOf(false) }
     var resetRequest by remember { mutableStateOf(0) }
     var pendingAlert by remember { mutableStateOf<IndicatorSettings?>(null) }
+    var pendingTest by remember { mutableStateOf(false) }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
     ) { granted ->
         val pending = pendingAlert
         pendingAlert = null
+        if (pendingTest) {
+            pendingTest = false
+            if (granted) {
+                SidewayAlertNotifier.notifyTest(
+                    context,
+                    state.candles.lastOrNull()?.close ?: 0.0,
+                )
+            }
+        }
         if (pending != null) {
             val next = pending.copy(alertEnabled = granted)
             settings = next
@@ -233,6 +244,17 @@ fun ChartScreen(
         IndicatorSheet(
             initial = settings,
             onDismiss = { showIndicators = false },
+            onTestNotification = {
+                if (hasNotificationPermission(context)) {
+                    SidewayAlertNotifier.notifyTest(
+                        context,
+                        state.candles.lastOrNull()?.close ?: 0.0,
+                    )
+                } else {
+                    pendingTest = true
+                    permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                }
+            },
             onApply = { next ->
                 if (next.alertEnabled && !hasNotificationPermission(context)) {
                     pendingAlert = next
@@ -254,6 +276,7 @@ fun ChartScreen(
 private fun IndicatorSheet(
     initial: IndicatorSettings,
     onDismiss: () -> Unit,
+    onTestNotification: () -> Unit,
     onApply: (IndicatorSettings) -> Unit,
 ) {
     var draft by remember { mutableStateOf(initial) }
@@ -305,6 +328,9 @@ private fun IndicatorSheet(
                     onCheckedChange = { draft = draft.copy(alertEnabled = it) },
                 )
                 Text(stringResource(R.string.indicator_alert))
+            }
+            Button(onClick = onTestNotification) {
+                Text(stringResource(R.string.indicator_test_notification))
             }
             Button(onClick = { onApply(draft.clamped()) }) {
                 Text(stringResource(R.string.indicator_apply))

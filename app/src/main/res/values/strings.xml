@@ -35,6 +35,7 @@
     <string name="indicator_bar_colors">Bar colors</string>
     <string name="indicator_rsi_length">RSI length</string>
     <string name="indicator_apply">Apply</string>
+    <string name="indicator_test_notification">Test notification</string>
     <string name="indicator_alert">Retest alert</string>
     <string name="alert_channel_monitor">Retest monitor</string>
     <string name="alert_channel">Retest alerts</string>
