@@ -48,10 +48,12 @@ class ChartPayloadTest {
                 volumeFlags = listOf(0, 1),
                 lastClose = 11.0,
                 alertMode = AlertMode.RETEST,
+                dark = true,
             ),
         )
 
         assertTrue(json.contains("\"full\":true"))
+        assertTrue(json.contains("\"dark\":true"))
         assertTrue(json.contains("\"times\":[1,2]"))
         assertTrue(json.contains("\"volumes\":[100.0,200.0]"))
         assertTrue(json.contains("\"volumeAvg\":[null,150.0]"))

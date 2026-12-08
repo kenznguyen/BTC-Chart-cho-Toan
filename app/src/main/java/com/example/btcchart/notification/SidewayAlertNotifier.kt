@@ -121,9 +121,22 @@ internal object SidewayAlertNotifier {
             .setOnlyAlertOnce(false)
             .setAutoCancel(true)
             .setContentIntent(openApp(context))
+            .addAction(0, context.getString(R.string.alert_action_open), openApp(context))
+            .addAction(0, context.getString(R.string.alert_action_mute), muteAlerts(context))
             .build()
         context.getSystemService(NotificationManager::class.java)
             .notify(alertIds.getAndIncrement(), notification)
+    }
+
+    private fun muteAlerts(context: Context): PendingIntent {
+        val intent = Intent(context, SidewayAlertService::class.java)
+            .setAction(SidewayAlertService.ACTION_MUTE_1H)
+        return PendingIntent.getService(
+            context,
+            1,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
     }
 
     private fun openApp(context: Context): PendingIntent {

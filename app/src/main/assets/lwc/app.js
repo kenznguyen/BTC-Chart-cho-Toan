@@ -35,9 +35,27 @@
   var boxPrimitive = null;
   var alertMarkers = null;
   var dailyBars = false;
+  var darkTheme = null;
+  var viewportTimer = null;
 
   function pad2(value) {
     return (value < 10 ? '0' : '') + value;
+  }
+
+  function applyTheme(dark) {
+    document.body.style.background = dark ? '#0B0E14' : '#ffffff';
+    chart.applyOptions({
+      layout: {
+        background: { color: dark ? '#0B0E14' : '#ffffff' },
+        textColor: dark ? '#D1D5DB' : '#1F2937'
+      },
+      grid: {
+        vertLines: { color: dark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.08)' },
+        horzLines: { color: dark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.08)' }
+      },
+      rightPriceScale: { borderColor: dark ? '#374151' : '#D1D5DB' },
+      timeScale: { borderColor: dark ? '#374151' : '#D1D5DB' }
+    });
   }
 
   // Short axis labels: dates for daily bars (and at midnight), clock time otherwise.
@@ -230,6 +248,15 @@
         AppBridge.crosshair(index);
       });
 
+      // Remember the zoom per timeframe; debounce while the user pinches or pans.
+      chart.timeScale().subscribeVisibleLogicalRangeChange(function (range) {
+        if (!range) return;
+        if (viewportTimer) clearTimeout(viewportTimer);
+        viewportTimer = setTimeout(function () {
+          AppBridge.viewport(range.from, range.to);
+        }, 800);
+      });
+
       window.App = { update: update, setViewport: setViewport };
       AppBridge.ready();
     } catch (e) {
@@ -250,6 +277,10 @@
     try {
       times = payload.times;
       dailyBars = times.length > 1 && (times[1] - times[0]) >= 86400;
+      if (payload.dark !== darkTheme) {
+        darkTheme = payload.dark;
+        applyTheme(darkTheme);
+      }
       var full = payload.full !== false;
       var from = full ? 0 : Math.max(0, times.length - payload.candles.length);
       var updateTimes = full ? times : times.slice(from);

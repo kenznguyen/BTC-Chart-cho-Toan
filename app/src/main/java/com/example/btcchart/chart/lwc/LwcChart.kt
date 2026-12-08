@@ -32,6 +32,9 @@ import com.example.btcchart.chart.webview.volumeSignalCodes
 import com.example.btcchart.chart.webview.volumeSma
 import com.example.btcchart.chart.webview.volumeStdDev
 import com.example.btcchart.domain.Candle
+import com.example.btcchart.domain.Timeframe
+import com.example.btcchart.ui.loadViewport
+import com.example.btcchart.ui.saveViewport
 
 internal data class ChartHost(val webView: WebView, val bridge: LwcBridge)
 
@@ -42,12 +45,24 @@ private class SentChart {
     var settings: IndicatorSettings? = null
 }
 
+/** Latest timeframe the chart shows; read by the JS viewport callback created once. */
+private class CurrentInterval {
+    var value: Timeframe? = null
+}
+
+/** One-shot viewport restore per page load, timeframe and reset. */
+private class AppliedViewport {
+    var key: String? = null
+    var lastReset = 0
+}
+
 private fun createChartHost(
     context: Context,
     onReady: () -> Unit,
     onError: (String) -> Unit,
     onOk: () -> Unit,
     onCrosshair: (Int) -> Unit,
+    onViewport: (Double, Double) -> Unit,
 ): ChartHost {
     lateinit var bridge: LwcBridge
     val webView = WebView(context).apply {
@@ -55,7 +70,7 @@ private fun createChartHost(
         settings.domStorageEnabled = false
         settings.allowFileAccessFromFileURLs = true
         settings.allowUniversalAccessFromFileURLs = false
-        bridge = LwcBridge(this, onReady, onError, onOk, onCrosshair)
+        bridge = LwcBridge(this, onReady, onError, onOk, onCrosshair, onViewport)
         addJavascriptInterface(bridge, "AppBridge")
         webViewClient = object : WebViewClient() {
             override fun onReceivedError(
@@ -88,12 +103,14 @@ internal fun LwcChart(
     isEmpty: Boolean = false,
     resetRequest: Int = 0,
     settings: IndicatorSettings = IndicatorSettings.Default,
+    darkTheme: Boolean = false,
     onError: (String) -> Unit = {},
 ) {
     val context = LocalContext.current
     var readyCount by remember { mutableIntStateOf(0) }
     var webError by remember { mutableStateOf<String?>(null) }
     var selectedIndex by remember { mutableIntStateOf(-1) }
+    val currentInterval = remember { CurrentInterval() }
     val host = remember {
         createChartHost(
             context = context,
@@ -107,11 +124,15 @@ internal fun LwcChart(
             },
             onOk = { webError = null },
             onCrosshair = { index -> selectedIndex = index },
+            onViewport = { from, to ->
+                currentInterval.value?.let { saveViewport(context, it, from, to) }
+            },
         )
     }
 
     // One ordered, renderable list drives the candles and every overlay, so indexes stay aligned.
     val ordered = remember(candles) { validCandles(orderedCandles(candles)) }
+    currentInterval.value = ordered.lastOrNull()?.interval
     val lwcCandles = remember(ordered) { ordered.map(::toLwcCandle) }
     val swing = remember(ordered, settings.pacLength, settings.signalLength) {
         swingTool(ordered, settings.pacLength, settings.signalLength)
@@ -194,6 +215,7 @@ internal fun LwcChart(
                 volumeFlags = volumeData.third,
                 lastClose = lastClose,
                 alertMode = settings.alertMode,
+                dark = darkTheme,
                 full = full,
                 tailStart = if (previous == null) 0 else maxOf(0, previous.size - 1),
             ),
@@ -203,12 +225,24 @@ internal fun LwcChart(
         sent.settings = settings
     }
 
-    // Default and Reset viewport: latest 80 candles, still pannable back through all data.
+    // Restore the last zoom of this timeframe, or show the latest 80 candles. Reset is one-shot.
+    val appliedViewport = remember { AppliedViewport() }
     LaunchedEffect(resetRequest, readyCount, lwcCandles.size) {
-        if (readyCount == 0) return@LaunchedEffect
-        val range = initialRange(lwcCandles.size)
-        if (!range.isEmpty()) {
-            host.bridge.call("App.setViewport(${range.first}, ${range.last + 1})")
+        if (readyCount == 0 || lwcCandles.isEmpty()) return@LaunchedEffect
+        val interval = ordered.lastOrNull()?.interval ?: return@LaunchedEffect
+        val resetNow = resetRequest != appliedViewport.lastReset
+        if (resetNow) appliedViewport.lastReset = resetRequest
+        val key = "$readyCount:${interval.name}:${if (resetNow) resetRequest else -1}"
+        if (appliedViewport.key == key) return@LaunchedEffect
+        appliedViewport.key = key
+        val saved = if (resetNow) null else loadViewport(context, interval)
+        if (saved != null) {
+            host.bridge.call("App.setViewport(${saved.first}, ${saved.second})")
+        } else {
+            val range = initialRange(lwcCandles.size)
+            if (!range.isEmpty()) {
+                host.bridge.call("App.setViewport(${range.first}, ${range.last + 1})")
+            }
         }
     }
 }

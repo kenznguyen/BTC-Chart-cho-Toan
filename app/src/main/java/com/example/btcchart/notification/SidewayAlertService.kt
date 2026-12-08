@@ -45,6 +45,7 @@ class SidewayAlertService : Service() {
     @Volatile private var stale = false
     @Volatile private var latestPrice: Double? = null
     @Volatile private var latestRsi: Double? = null
+    @Volatile private var muteUntil = 0L
     private val alertGate = AlertGate()
 
     // Monitor notification throttle; touched only from the monitor coroutine (IO).
@@ -56,6 +57,7 @@ class SidewayAlertService : Service() {
     override fun onCreate() {
         super.onCreate()
         SidewayAlertNotifier.createChannels(this)
+        muteUntil = loadMuteUntil(this)
         loadIndicatorSettings(this).let {
             alertMode = it.alertMode
             rsiLength = it.rsiLength
@@ -82,6 +84,11 @@ class SidewayAlertService : Service() {
         val interval = Timeframe.fromExchangeInterval(intent?.getStringExtra(EXTRA_INTERVAL))
             ?: activeInterval
             ?: Timeframe.M1
+        if (intent?.action == ACTION_MUTE_1H) {
+            muteUntil = System.currentTimeMillis() + MUTE_DURATION_MS
+            saveMuteUntil(this, muteUntil)
+            return START_STICKY
+        }
         intent?.getStringExtra(EXTRA_MODE)?.let { name ->
             runCatching { AlertMode.valueOf(name) }.getOrNull()?.let { alertMode = it }
         }
@@ -142,7 +149,10 @@ class SidewayAlertService : Service() {
                 reference = event.candles.maxOf { it.openTime },
             )
             fresh.forEach { alert ->
-                SidewayAlertNotifier.notifyAlert(this, alert, rsi ?: latestRsi)
+                if (System.currentTimeMillis() < muteUntil) return@forEach
+                val shownRsi = rsi ?: latestRsi
+                SidewayAlertNotifier.notifyAlert(this, alert, shownRsi)
+                appendAlertHistory(this, alert, shownRsi)
             }
         }
     }
@@ -163,10 +173,12 @@ class SidewayAlertService : Service() {
     }
 
     companion object {
+        const val ACTION_MUTE_1H = "com.example.btcchart.action.MUTE_1H"
         private const val EXTRA_INTERVAL = "interval"
         private const val EXTRA_MODE = "alert_mode"
         private const val MONITOR_MIN_INTERVAL_MS = 1_000L
         private const val RETRY_FOREVER_DELAY_MS = 30_000L
+        private const val MUTE_DURATION_MS = 60 * 60 * 1000L
 
         internal fun start(context: Context, interval: Timeframe, mode: AlertMode) {
             ContextCompat.startForegroundService(

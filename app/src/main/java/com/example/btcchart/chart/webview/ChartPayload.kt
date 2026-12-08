@@ -20,6 +20,7 @@ internal data class ChartPayloadData(
     val volumeFlags: List<Int>,
     val lastClose: Double?,
     val alertMode: AlertMode,
+    val dark: Boolean = false,
     /** False sends only [tailStart]..last for the price/indicator series; JS then updates in place. */
     val full: Boolean = true,
     val tailStart: Int = 0,
@@ -150,6 +151,7 @@ private fun barColorCode(candle: LwcCandle, swing: SwingToolResult, index: Int, 
 internal fun buildChartPayload(data: ChartPayloadData): String = buildString {
     val from = if (data.full) 0 else data.tailStart.coerceIn(0, data.candles.size)
     append("{\"full\":").append(data.full)
+    append(",\"dark\":").append(data.dark)
     append(",\"times\":[")
     numbers(data.candles.map { it.time / 1_000L })
     append("],\"candles\":[")

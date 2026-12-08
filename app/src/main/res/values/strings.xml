@@ -25,6 +25,12 @@
     <string name="chart_reset">Reset view</string>
     <string name="chart_attribution">Charts by TradingView</string>
     <string name="chart_indicators">Indicators</string>
+    <string name="chart_history">History</string>
+    <string name="alert_history_title">Alert history</string>
+    <string name="alert_history_empty">No alerts yet</string>
+    <string name="alert_history_clear">Clear</string>
+    <string name="alert_history_close">Close</string>
+    <string name="alert_history_item">%1$s · %2$s %3$s · %4$s · RSI %5$s</string>
     <string name="indicator_sonic">Sonic R (Swing Tool)</string>
     <string name="indicator_rsi">RSI</string>
     <string name="indicator_pac_length">PAC length</string>
@@ -56,5 +62,7 @@
     <string name="alert_test_text_no_price">Thông báo hoạt động</string>
     <string name="alert_direction_up">Upside</string>
     <string name="alert_direction_down">Downside</string>
+    <string name="alert_action_open">Open chart</string>
+    <string name="alert_action_mute">Mute 1h</string>
     <string name="alert_permission_denied">Notification permission is required for alerts</string>
 </resources>

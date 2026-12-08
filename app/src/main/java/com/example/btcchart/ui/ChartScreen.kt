@@ -9,6 +9,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -57,15 +58,22 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.btcchart.R
 import com.example.btcchart.chart.lwc.AlertMode
+import com.example.btcchart.chart.lwc.AlertDirection
 import com.example.btcchart.chart.lwc.IndicatorSettings
 import com.example.btcchart.chart.lwc.LwcChart
 import com.example.btcchart.chart.lwc.formatVolume
 import com.example.btcchart.chart.lwc.volume24h
 import com.example.btcchart.data.ConnectionState
 import com.example.btcchart.domain.BtcUsdt
+import com.example.btcchart.notification.AlertRecord
 import com.example.btcchart.notification.SidewayAlertNotifier
 import com.example.btcchart.notification.SidewayAlertService
+import com.example.btcchart.notification.clearAlertHistory
+import com.example.btcchart.notification.loadAlertHistory
 import androidx.core.content.ContextCompat
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 /** UI status is a derived label, never a transport state. EMPTY is not a ConnectionState. */
 internal enum class ChartStatus {
@@ -104,6 +112,8 @@ fun ChartScreen(
     val context = LocalContext.current
     var settings by remember { mutableStateOf(loadIndicatorSettings(context)) }
     var showIndicators by remember { mutableStateOf(false) }
+    var showHistory by remember { mutableStateOf(false) }
+    var history by remember { mutableStateOf<List<AlertRecord>>(emptyList()) }
     var resetRequest by remember { mutableStateOf(0) }
     var pendingAlert by remember { mutableStateOf<IndicatorSettings?>(null) }
     var pendingTest by remember { mutableStateOf(false) }
@@ -217,6 +227,12 @@ fun ChartScreen(
                     Text(stringResource(R.string.chart_retry))
                 }
             }
+            TextButton(onClick = {
+                history = loadAlertHistory(context)
+                showHistory = true
+            }) {
+                Text(stringResource(R.string.chart_history))
+            }
             TextButton(onClick = { showIndicators = true }) {
                 Text(stringResource(R.string.chart_indicators))
             }
@@ -235,6 +251,7 @@ fun ChartScreen(
             candles = state.candles,
             resetRequest = resetRequest,
             settings = settings,
+            darkTheme = isSystemInDarkTheme(),
         )
 
         Row(
@@ -303,6 +320,87 @@ fun ChartScreen(
                 showIndicators = false
             },
         )
+    }
+
+    if (showHistory) {
+        AlertHistorySheet(
+            records = history,
+            onDismiss = { showHistory = false },
+            onClear = {
+                clearAlertHistory(context)
+                history = emptyList()
+            },
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AlertHistorySheet(
+    records: List<AlertRecord>,
+    onDismiss: () -> Unit,
+    onClear: () -> Unit,
+) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(),
+    ) {
+        val locale = LocalLocale.current.platformLocale
+        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = stringResource(R.string.alert_history_title),
+                    style = MaterialTheme.typography.titleLarge,
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(onClick = onClear, enabled = records.isNotEmpty()) {
+                    Text(stringResource(R.string.alert_history_clear))
+                }
+            }
+            if (records.isEmpty()) {
+                Text(
+                    text = stringResource(R.string.alert_history_empty),
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(vertical = 24.dp),
+                )
+            } else {
+                Column(
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .verticalScroll(rememberScrollState()),
+                ) {
+                    records.forEach { record ->
+                        val direction = stringResource(
+                            if (record.direction == AlertDirection.UP) {
+                                R.string.alert_direction_up
+                            } else {
+                                R.string.alert_direction_down
+                            },
+                        )
+                        Text(
+                            text = stringResource(
+                                R.string.alert_history_item,
+                                SimpleDateFormat("HH:mm:ss dd/MM", locale)
+                                    .format(Date(record.postedAt)),
+                                if (record.isBreakout) "Br" else "Re",
+                                direction,
+                                String.format(Locale.US, "%.2f", record.price),
+                                record.rsi?.let { String.format(Locale.US, "%.2f", it) } ?: "—",
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                        )
+                        HorizontalDivider()
+                    }
+                }
+            }
+            Button(
+                onClick = onDismiss,
+                modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+            ) {
+                Text(stringResource(R.string.alert_history_close))
+            }
+        }
     }
 }
 
