@@ -17,7 +17,6 @@
     <string name="chart_status_error">Error</string>
     <string name="chart_status_empty">No data</string>
     <string name="chart_retry">Retry</string>
-    <string name="chart_last_update">Updated %1$s</string>
     <string name="chart_last_close">Close %1$s</string>
 
     <string name="chart_loading">Loading…</string>
