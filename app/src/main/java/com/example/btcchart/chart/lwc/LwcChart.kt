@@ -36,6 +36,13 @@ import java.util.Locale
 
 internal data class ChartHost(val webView: WebView, val bridge: LwcBridge)
 
+/** What the WebView already received, so unchanged history can be updated in place. */
+private class SentChart {
+    var ready = -1
+    var candles: List<LwcCandle>? = null
+    var settings: IndicatorSettings? = null
+}
+
 private fun createChartHost(
     context: Context,
     onReady: () -> Unit,
@@ -134,6 +141,7 @@ internal fun LwcChart(
         val bodies = lwcCandles.map { kotlin.math.abs(it.close - it.open) }
         Triple(average, deviation, volumeSignalCodes(volumes, average, deviation, atr, bodies))
     }
+    val sent = remember { SentChart() }
     val retests = remember(ordered) { analyzeBreaksAndRetests(ordered) }
     val lastClose = remember(lwcCandles) { lwcCandles.lastOrNull()?.close }
 
@@ -170,6 +178,17 @@ internal fun LwcChart(
 
     LaunchedEffect(readyCount, ordered, settings) {
         if (readyCount == 0) return@LaunchedEffect
+        if (sent.ready != readyCount) {
+            // A reloaded page starts empty and needs the full history again.
+            sent.ready = readyCount
+            sent.candles = null
+        }
+        val previous = sent.candles
+        // Tail updates are safe only while the history is unchanged except for its last candle.
+        val prefixMatches = previous != null && previous.isNotEmpty() &&
+            lwcCandles.size >= previous.size &&
+            lwcCandles.subList(0, previous.size - 1) == previous.subList(0, previous.size - 1)
+        val full = previous == null || sent.settings != settings || !prefixMatches
         val payload = buildChartPayload(
             ChartPayloadData(
                 candles = lwcCandles,
@@ -181,13 +200,16 @@ internal fun LwcChart(
                 boxesVisible = settings.boxesEnabled,
                 barColorsEnabled = settings.sonicEnabled && settings.barColorsEnabled,
                 volumeAverage = volumeData.first,
-                volumeDeviation = volumeData.second,
                 volumeFlags = volumeData.third,
                 lastClose = lastClose,
                 alertMode = settings.alertMode,
+                full = full,
+                tailStart = if (full) 0 else maxOf(0, (previous?.size ?: 0) - 1),
             ),
         )
         host.bridge.call("App.update($payload)")
+        sent.candles = lwcCandles
+        sent.settings = settings
     }
 
     // Default and Reset viewport: latest 80 candles, still pannable back through all data.

@@ -250,9 +250,12 @@
     try {
       times = payload.times;
       dailyBars = times.length > 1 && (times[1] - times[0]) >= 86400;
+      var full = payload.full !== false;
+      var from = full ? 0 : Math.max(0, times.length - payload.candles.length);
+      var updateTimes = full ? times : times.slice(from);
       var candles = payload.candles.map(function (c, i) {
         return {
-          time: times[i],
+          time: times[from + i],
           open: c[0],
           high: c[1],
           low: c[2],
@@ -260,7 +263,11 @@
           color: BAR_COLORS[c[4]] || COLORS.up
         };
       });
-      candleSeries.setData(candles);
+      if (full) {
+        candleSeries.setData(candles);
+      } else {
+        candles.forEach(function (candle) { candleSeries.update(candle); });
+      }
       alertMarkers.setMarkers(payload.labels.map(function (label) {
         var breakout = label[1] === 1;
         return {
@@ -278,26 +285,41 @@
 
       Object.keys(lines).forEach(function (name) {
         var values = payload.lines[name] || [];
-        lines[name].setData(lineData(times, values));
+        var points = lineData(updateTimes, values);
+        if (full) {
+          lines[name].setData(points);
+        } else {
+          points.forEach(function (point) {
+            if (point.value !== undefined) lines[name].update(point);
+          });
+        }
         var isIndicator = name.indexOf('pac') === 0 || name === 'signal';
         lines[name].applyOptions({ visible: isIndicator && payload.visible.pac });
       });
 
       var volumes = payload.volumes || [];
       var averages = payload.volumeAvg || [];
-      var deviations = payload.volumeStd || [];
       var flags = payload.volumeFlags || [];
       var flagColors = [null, '#FACC15', '#F97316', '#A855F7'];
-      volumeSeries.setData(volumes.map(function (value, i) {
+      var volumePoints = volumes.map(function (value, i) {
         var flag = flags[i] || 0;
+        var candle = candles[i];
         return {
-          time: times[i],
+          time: updateTimes[i],
           value: value,
           color: flagColors[flag] ||
-            (candles[i][3] >= candles[i][0] ? '#22C55E' : '#EF4444')
+            (candle.close >= candle.open ? '#22C55E' : '#EF4444')
         };
-      }));
-      volumeAvgSeries.setData(lineData(times, averages));
+      });
+      if (full) {
+        volumeSeries.setData(volumePoints);
+        volumeAvgSeries.setData(lineData(updateTimes, averages));
+      } else {
+        volumePoints.forEach(function (point) { volumeSeries.update(point); });
+        lineData(updateTimes, averages).forEach(function (point) {
+          if (point.value !== undefined) volumeAvgSeries.update(point);
+        });
+      }
 
       if (volumeValueLine !== null) {
         volumeSeries.removePriceLine(volumeValueLine);
@@ -323,7 +345,14 @@
       volumeAvgSeries.applyOptions({ visible: payload.visible.rsi });
 
       var rsiValues = payload.lines.rsi || [];
-      rsiSeries.setData(lineData(times, rsiValues));
+      var rsiPoints = lineData(updateTimes, rsiValues);
+      if (full) {
+        rsiSeries.setData(rsiPoints);
+      } else {
+        rsiPoints.forEach(function (point) {
+          if (point.value !== undefined) rsiSeries.update(point);
+        });
+      }
       if (rsiValueLine !== null) {
         rsiSeries.removePriceLine(rsiValueLine);
         rsiValueLine = null;

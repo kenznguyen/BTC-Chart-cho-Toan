@@ -17,24 +17,26 @@ internal data class ChartPayloadData(
     val boxesVisible: Boolean,
     val barColorsEnabled: Boolean,
     val volumeAverage: List<Double>,
-    val volumeDeviation: List<Double>,
     val volumeFlags: List<Int>,
     val lastClose: Double?,
     val alertMode: AlertMode,
+    /** False sends only [tailStart]..last for the price/indicator series; JS then updates in place. */
+    val full: Boolean = true,
+    val tailStart: Int = 0,
 )
 
-private fun StringBuilder.numbers(values: List<Number>) {
-    values.forEachIndexed { i, value ->
-        if (i > 0) append(',')
-        append(value.toString())
+private fun StringBuilder.numbers(values: List<Number>, from: Int = 0) {
+    for (i in from until values.size) {
+        if (i > from) append(',')
+        append(values[i].toString())
     }
 }
 
-private fun StringBuilder.doubles(values: List<Double>) {
+private fun StringBuilder.doubles(values: List<Double>, from: Int = 0) {
     append('[')
-    values.forEachIndexed { i, value ->
-        if (i > 0) append(',')
-        if (value.isFinite()) append(value.toString()) else append("null")
+    for (i in from until values.size) {
+        if (i > from) append(',')
+        if (values[i].isFinite()) append(values[i].toString()) else append("null")
     }
     append(']')
 }
@@ -146,11 +148,14 @@ private fun barColorCode(candle: LwcCandle, swing: SwingToolResult, index: Int, 
 
 /** Builds the JSON passed to `App.update(...)`; NaN becomes null so JS can emit whitespace data. */
 internal fun buildChartPayload(data: ChartPayloadData): String = buildString {
-    append("{\"times\":[")
+    val from = if (data.full) 0 else data.tailStart.coerceIn(0, data.candles.size)
+    append("{\"full\":").append(data.full)
+    append(",\"times\":[")
     numbers(data.candles.map { it.time / 1_000L })
     append("],\"candles\":[")
     data.candles.forEachIndexed { i, candle ->
-        if (i > 0) append(',')
+        if (i < from) return@forEachIndexed
+        if (i > from) append(',')
         append('[')
         numbers(listOf(candle.open, candle.high, candle.low, candle.close))
         append(',')
@@ -158,22 +163,21 @@ internal fun buildChartPayload(data: ChartPayloadData): String = buildString {
         append(']')
     }
     append("],\"volumes\":[")
-    numbers(data.candles.map { it.volume })
+    numbers(data.candles.map { it.volume }, from)
     append("],\"volumeAvg\":")
-    doubles(data.volumeAverage)
-    append(",\"volumeStd\":")
-    doubles(data.volumeDeviation)
+    doubles(data.volumeAverage, from)
     append(",\"volumeFlags\":[")
     data.volumeFlags.forEachIndexed { i, flag ->
-        if (i > 0) append(',')
+        if (i < from) return@forEachIndexed
+        if (i > from) append(',')
         append(flag)
     }
     append("],\"lines\":{")
-    append("\"pacLow\":"); doubles(data.swing.pacLow)
-    append(",\"pacClose\":"); doubles(data.swing.pacClose)
-    append(",\"pacHigh\":"); doubles(data.swing.pacHigh)
-    append(",\"signal\":"); doubles(data.swing.signalMA)
-    append(",\"rsi\":"); doubles(data.rsi)
+    append("\"pacLow\":"); doubles(data.swing.pacLow, from)
+    append(",\"pacClose\":"); doubles(data.swing.pacClose, from)
+    append(",\"pacHigh\":"); doubles(data.swing.pacHigh, from)
+    append(",\"signal\":"); doubles(data.swing.signalMA, from)
+    append(",\"rsi\":"); doubles(data.rsi, from)
     append("},\"visible\":{")
     append("\"pac\":").append(data.pacVisible)
     append(",\"rsi\":").append(data.rsiVisible)

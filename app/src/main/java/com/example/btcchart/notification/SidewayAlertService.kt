@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
+import android.os.SystemClock
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import com.example.btcchart.chart.lwc.AlertMode
@@ -22,6 +23,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 
@@ -44,6 +46,10 @@ class SidewayAlertService : Service() {
     @Volatile private var latestPrice: Double? = null
     @Volatile private var latestRsi: Double? = null
     private val alertGate = AlertGate()
+
+    // Monitor notification throttle; touched only from the monitor coroutine (IO).
+    private var lastMonitorAt = 0L
+    private var lastMonitorStale = false
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -90,8 +96,14 @@ class SidewayAlertService : Service() {
     }
 
     private suspend fun monitor(interval: Timeframe) {
-        var newestTime = -1L
-        var initialized = false
+        while (true) {
+            streamOnce(interval)
+            // The stream only ends on a terminal error; keep retrying while the service lives.
+            delay(RETRY_FOREVER_DELAY_MS)
+        }
+    }
+
+    private suspend fun streamOnce(interval: Timeframe) {
         repository.observeCandles(
             BtcUsdt.EXCHANGE_SYMBOL,
             interval,
@@ -103,7 +115,7 @@ class SidewayAlertService : Service() {
                     ConnectionState.LOADING -> stale // not a disconnect, just no data yet
                     else -> true
                 }
-                SidewayAlertNotifier.updateMonitor(this, latestPrice, latestRsi, stale)
+                refreshMonitor()
                 return@collect
             }
             if (event !is CandleStreamEvent.Candles || event.candles.isEmpty()) return@collect
@@ -113,7 +125,7 @@ class SidewayAlertService : Service() {
             latestPrice = price
             latestRsi = rsi
             stale = false
-            SidewayAlertNotifier.updateMonitor(this, price, rsi)
+            refreshMonitor()
 
             val analysis = analyzeBreaksAndRetests(event.candles)
             val mode = alertMode
@@ -135,6 +147,15 @@ class SidewayAlertService : Service() {
         }
     }
 
+    /** Rebuilds the monitor notification at most once per second unless [stale] just changed. */
+    private fun refreshMonitor() {
+        val now = SystemClock.elapsedRealtime()
+        if (stale == lastMonitorStale && now - lastMonitorAt < MONITOR_MIN_INTERVAL_MS) return
+        lastMonitorAt = now
+        lastMonitorStale = stale
+        SidewayAlertNotifier.updateMonitor(this, latestPrice, latestRsi, stale)
+    }
+
     override fun onDestroy() {
         job?.cancel()
         scope.cancel()
@@ -144,6 +165,8 @@ class SidewayAlertService : Service() {
     companion object {
         private const val EXTRA_INTERVAL = "interval"
         private const val EXTRA_MODE = "alert_mode"
+        private const val MONITOR_MIN_INTERVAL_MS = 1_000L
+        private const val RETRY_FOREVER_DELAY_MS = 30_000L
 
         internal fun start(context: Context, interval: Timeframe, mode: AlertMode) {
             ContextCompat.startForegroundService(

@@ -45,17 +45,16 @@ class ChartPayloadTest {
                 boxesVisible = true,
                 barColorsEnabled = true,
                 volumeAverage = listOf(Double.NaN, 150.0),
-                volumeDeviation = listOf(Double.NaN, 50.0),
                 volumeFlags = listOf(0, 1),
                 lastClose = 11.0,
                 alertMode = AlertMode.RETEST,
             ),
         )
 
+        assertTrue(json.contains("\"full\":true"))
         assertTrue(json.contains("\"times\":[1,2]"))
         assertTrue(json.contains("\"volumes\":[100.0,200.0]"))
         assertTrue(json.contains("\"volumeAvg\":[null,150.0]"))
-        assertTrue(json.contains("\"volumeStd\":[null,50.0]"))
         assertTrue(json.contains("\"volumeFlags\":[0,1]"))
         assertTrue(json.contains("[10.0,11.0,9.0,10.5,4]")) // GREEN bar color
         assertTrue(json.contains("[10.5,12.0,10.0,11.0,5]")) // ORANGE bar color
@@ -86,30 +85,61 @@ class ChartPayloadTest {
         assertEquals("[[1,2],[2,1]]", labels(AlertMode.BOTH))
     }
 
-    private fun payload(candles: List<LwcCandle>, retests: RetestAnalysis, mode: AlertMode): String =
+    @Test
+    fun tailPayloadSendsOnlyTheTailButKeepsBoxesAndLabels() {
+        val candles = (1..3).map { LwcCandle(it * 1_000L, 10.0, 11.0, 9.0, 10.5, 100.0) }
+        val retests = RetestAnalysis(
+            resistanceTop = List(3) { 1.0 },
+            resistanceBottom = List(3) { 0.5 },
+            supportTop = List(3) { Double.NaN },
+            supportBottom = List(3) { Double.NaN },
+            alerts = listOf(SidewayAlert(2_000L, AlertDirection.DOWN, 9.0)),
+        )
+        val json = payload(candles, retests, AlertMode.RETEST, full = false, tailStart = 2)
+
+        assertTrue(json.contains("\"full\":false"))
+        assertTrue(json.contains("\"times\":[1,2,3]"))
+        assertTrue(json.contains("\"candles\":[[10.0,11.0,9.0,10.5,0]]"))
+        assertTrue(json.contains("\"volumes\":[100.0]"))
+        assertTrue(json.contains("\"volumeAvg\":[200.0]"))
+        assertTrue(json.contains("\"volumeFlags\":[2]"))
+        assertTrue(json.contains("\"pacLow\":[2.0]"))
+        assertTrue(json.contains("\"rsi\":[20.0]"))
+        assertTrue(json.contains("\"boxes\":[[1,0,2,1.0,0.5]]"))
+        assertTrue(json.contains("\"labels\":[[1,2]]"))
+    }
+
+    private fun payload(
+        candles: List<LwcCandle>,
+        retests: RetestAnalysis,
+        mode: AlertMode,
+        full: Boolean = true,
+        tailStart: Int = 0,
+    ): String =
         buildChartPayload(
             ChartPayloadData(
                 candles = candles,
                 swing = SwingToolResult(
-                    signalMA = List(candles.size) { Double.NaN },
-                    pacLow = List(candles.size) { Double.NaN },
-                    pacClose = List(candles.size) { Double.NaN },
-                    pacHigh = List(candles.size) { Double.NaN },
+                    signalMA = candles.indices.map { it.toDouble() },
+                    pacLow = candles.indices.map { it.toDouble() },
+                    pacClose = candles.indices.map { it.toDouble() },
+                    pacHigh = candles.indices.map { it.toDouble() },
                     buy = List(candles.size) { false },
                     sell = List(candles.size) { false },
                     barColors = List(candles.size) { SwingBarColor.GREEN },
                 ),
-                rsi = List(candles.size) { Double.NaN },
+                rsi = candles.indices.map { it * 10.0 },
                 retests = retests,
                 pacVisible = true,
                 rsiVisible = true,
                 boxesVisible = true,
-                barColorsEnabled = true,
-                volumeAverage = List(candles.size) { Double.NaN },
-                volumeDeviation = List(candles.size) { Double.NaN },
-                volumeFlags = List(candles.size) { 0 },
+                barColorsEnabled = false,
+                volumeAverage = candles.indices.map { it * 100.0 },
+                volumeFlags = candles.indices.toList(),
                 lastClose = null,
                 alertMode = mode,
+                full = full,
+                tailStart = tailStart,
             ),
         )
 
