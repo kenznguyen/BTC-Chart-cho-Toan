@@ -29,7 +29,6 @@
   var volumeAvgSeries = null;
   var rsiValueLine = null;
   var volumeValueLine = null;
-  var volumeMarkers = null;
   var lastRsiVisible = true;
   var priceLine = null;
   var times = [];
@@ -188,7 +187,6 @@
       boxPrimitive = createBoxPrimitive();
       candleSeries.attachPrimitive(boxPrimitive);
       alertMarkers = LightweightCharts.createSeriesMarkers(candleSeries, []);
-      volumeMarkers = LightweightCharts.createSeriesMarkers(candleSeries, []);
 
       lines.pacLow = addLine(COLORS.pac, false);
       lines.pacClose = addLine(COLORS.pac, false);
@@ -300,16 +298,6 @@
         };
       }));
       volumeAvgSeries.setData(lineData(times, averages));
-      volumeMarkers.setMarkers(times.map(function (time, i) {
-        if (flags[i] !== 3) return null;
-        return {
-          time: time,
-          position: 'aboveBar',
-          shape: 'circle',
-          color: '#A855F7',
-          text: 'A'
-        };
-      }).filter(Boolean));
 
       if (volumeValueLine !== null) {
         volumeSeries.removePriceLine(volumeValueLine);
