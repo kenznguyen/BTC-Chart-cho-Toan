@@ -198,56 +198,60 @@ internal class BinanceFuturesCandleRepository(
 
                         val gen = ++generation
                         val handle = transport.openKlineStream(symbol, interval, listenerFor(gen))
-                        if (closed || !isActive) {
-                            handle.close()
-                            return
-                        }
+                        // Publish the handle before any suspension so cleanup can always close it.
                         socket = handle
-                        while (isActive) {
-                            val signal = signals.receive()
-                            if (signal.generation != gen) continue // late event from an old socket
-                            when (signal) {
-                                is SocketSignal.Opened -> {
-                                    // A socket that opens and instantly closes must still count as a failure.
-                                    trySend(CandleStreamEvent.Connection(ConnectionState.CONNECTED))
-                                }
+                        try {
+                            if (closed || !isActive) return
+                            while (isActive) {
+                                val signal = signals.receive()
+                                if (signal.generation != gen) continue // late event from an old socket
+                                when (signal) {
+                                    is SocketSignal.Opened -> {
+                                        // A socket that opens and instantly closes must still count as a failure.
+                                        trySend(CandleStreamEvent.Connection(ConnectionState.CONNECTED))
+                                    }
 
-                                is SocketSignal.Kline -> {
-                                    val candle = BinanceKlineMapper.fromWebSocketKline(
-                                        signal.event,
-                                        symbol,
-                                        interval,
-                                    ) ?: continue // malformed/foreign event: keep last valid candles
-                                    applyLiveCandle(candle)
-                                    attempt = 0
-                                    consecutiveFailures = 0
-                                }
+                                    is SocketSignal.Kline -> {
+                                        val candle = BinanceKlineMapper.fromWebSocketKline(
+                                            signal.event,
+                                            symbol,
+                                            interval,
+                                        ) ?: continue // malformed/foreign event: keep last valid candles
+                                        applyLiveCandle(candle)
+                                        attempt = 0
+                                        consecutiveFailures = 0
+                                    }
 
-                                is SocketSignal.Closed -> {
-                                    consecutiveFailures++
-                                    val terminal = consecutiveFailures >= maxConsecutiveFailures
-                                    reportFailure("WebSocket closed (${signal.code})", retryable = !terminal)
-                                    handle.close()
-                                    socket = null
-                                    if (terminal) return
-                                    delay(backoff())
-                                    attempt++
-                                    break
-                                }
+                                    is SocketSignal.Closed -> {
+                                        consecutiveFailures++
+                                        val terminal = consecutiveFailures >= maxConsecutiveFailures
+                                        reportFailure("WebSocket closed (${signal.code})", retryable = !terminal)
+                                        handle.close()
+                                        socket = null
+                                        if (terminal) return
+                                        delay(backoff())
+                                        attempt++
+                                        break
+                                    }
 
-                                is SocketSignal.Failed -> {
-                                    consecutiveFailures++
-                                    val terminal = !signal.retryable ||
-                                        consecutiveFailures >= maxConsecutiveFailures
-                                    reportFailure(signal.message, retryable = !terminal)
-                                    handle.close()
-                                    socket = null
-                                    if (terminal) return
-                                    delay(backoff())
-                                    attempt++
-                                    break
+                                    is SocketSignal.Failed -> {
+                                        consecutiveFailures++
+                                        val terminal = !signal.retryable ||
+                                            consecutiveFailures >= maxConsecutiveFailures
+                                        reportFailure(signal.message, retryable = !terminal)
+                                        handle.close()
+                                        socket = null
+                                        if (terminal) return
+                                        delay(backoff())
+                                        attempt++
+                                        break
+                                    }
                                 }
                             }
+                        } finally {
+                            // Every exit path closes the socket, including cancellation mid-loop.
+                            handle.close()
+                            if (socket === handle) socket = null
                         }
                     } catch (cancelled: CancellationException) {
                         throw cancelled

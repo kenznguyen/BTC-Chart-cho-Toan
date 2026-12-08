@@ -25,6 +25,18 @@ val hasReleaseSigning = listOf(
     releaseKeyAlias,
     releaseKeyPassword,
 ).all { !it.isNullOrBlank() }
+val allowDebugSigning = providers.gradleProperty("allowDebugSigning").isPresent
+
+// Only a real release package needs real signing: debug builds must keep working without it.
+gradle.taskGraph.whenReady {
+    if (!hasReleaseSigning && !allowDebugSigning && allTasks.any { it.name.startsWith("packageRelease") }) {
+        throw GradleException(
+            "Release signing is not configured: set RELEASE_STORE_FILE, RELEASE_STORE_PASSWORD, " +
+                "RELEASE_KEY_ALIAS and RELEASE_KEY_PASSWORD in local.properties or the environment, " +
+                "or pass -PallowDebugSigning to sign with the debug key.",
+        )
+    }
+}
 
 android {
     namespace = "com.example.btcchart"
@@ -57,10 +69,10 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
             )
-            signingConfig = if (hasReleaseSigning) {
-                signingConfigs.getByName("release")
-            } else {
-                signingConfigs.getByName("debug")
+            signingConfig = when {
+                hasReleaseSigning -> signingConfigs.getByName("release")
+                allowDebugSigning -> signingConfigs.getByName("debug")
+                else -> null
             }
         }
     }

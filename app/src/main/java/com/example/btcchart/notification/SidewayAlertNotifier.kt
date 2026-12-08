@@ -49,6 +49,8 @@ internal object SidewayAlertNotifier {
                 setSound(null, null)
             },
         )
+        // Old alert channels linger in system settings under the same name and confuse users.
+        listOf("sideway_alerts_v3", "sideway_alerts_v4").forEach(manager::deleteNotificationChannel)
     }
 
     fun monitorNotification(
