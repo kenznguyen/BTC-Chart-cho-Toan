@@ -42,9 +42,11 @@ jobs:
           RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
         run: |
           printf '%s' "${{ secrets.RELEASE_STORE_BASE64 }}" | base64 -d > release.jks
+          VERSION_NAME="${GITHUB_REF_NAME#v}"
+          VERSION_CODE=$(echo "$VERSION_NAME" | awk -F. '{printf "%d%02d%02d", $1, $2, $3}')
           ./gradlew assembleRelease \
-            -PversionName="${GITHUB_REF_NAME#v}" \
-            -PversionCode="${{ github.run_number }}" \
+            -PversionName="$VERSION_NAME" \
+            -PversionCode="$VERSION_CODE" \
             --console=plain
 
       - name: Publish GitHub release
