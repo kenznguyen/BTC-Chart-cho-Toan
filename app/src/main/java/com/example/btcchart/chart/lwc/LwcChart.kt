@@ -195,7 +195,7 @@ internal fun LwcChart(
                 lastClose = lastClose,
                 alertMode = settings.alertMode,
                 full = full,
-                tailStart = if (full) 0 else maxOf(0, (previous?.size ?: 0) - 1),
+                tailStart = if (previous == null) 0 else maxOf(0, previous.size - 1),
             ),
         )
         host.bridge.call("App.update($payload)")
