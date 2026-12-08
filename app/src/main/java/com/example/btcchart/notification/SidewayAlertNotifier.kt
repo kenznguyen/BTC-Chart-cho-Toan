@@ -6,7 +6,6 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import com.example.btcchart.MainActivity
@@ -19,13 +18,10 @@ import java.util.concurrent.atomic.AtomicInteger
 /** Two channels: a quiet persistent monitor channel and a high-importance alert channel. */
 internal object SidewayAlertNotifier {
     const val MONITOR_CHANNEL = "sideway_monitor_v2"
-    const val ALERT_CHANNEL = "sideway_alerts_v4"
+    const val ALERT_CHANNEL = "sideway_alerts_v5"
     const val MONITOR_ID = 1001
     private val alertIds = AtomicInteger(2_000)
     private val VIBRATION = longArrayOf(0, 250, 150, 250, 150, 250)
-
-    private fun alertSound(context: Context): Uri =
-        Uri.parse("android.resource://${context.packageName}/${R.raw.alert_beep}")
 
     fun createChannels(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
@@ -49,7 +45,8 @@ internal object SidewayAlertNotifier {
             ).apply {
                 enableVibration(true)
                 vibrationPattern = VIBRATION
-                setSound(alertSound(context), null)
+                // The chime is played by AlertSound so it does not depend on the system player.
+                setSound(null, null)
             },
         )
     }
@@ -84,6 +81,7 @@ internal object SidewayAlertNotifier {
 
     fun notifyTest(context: Context, price: Double?) {
         createChannels(context)
+        AlertSound.play(context)
         val text = if (price != null && price.isFinite()) {
             context.getString(R.string.alert_test_text, String.format(Locale.US, "%.2f", price))
         } else {
@@ -102,6 +100,7 @@ internal object SidewayAlertNotifier {
     }
 
     fun notifyAlert(context: Context, alert: SidewayAlert, rsi: Double? = null) {
+        AlertSound.play(context)
         val direction = when (alert.direction) {
             AlertDirection.UP -> context.getString(R.string.alert_direction_up)
             AlertDirection.DOWN -> context.getString(R.string.alert_direction_down)
@@ -116,7 +115,6 @@ internal object SidewayAlertNotifier {
             .setContentTitle(context.getString(titleRes))
             .setContentText(text)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setSound(alertSound(context))
             .setVibrate(VIBRATION)
             .setOnlyAlertOnce(false)
             .setAutoCancel(true)

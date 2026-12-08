@@ -212,10 +212,10 @@
       });
       volumeAvgSeries = rsiPane.addSeries(LightweightCharts.AreaSeries, {
         priceScaleId: '',
-        lineColor: '#EAB308',
-        topColor: 'rgba(234,179,8,0.30)',
-        bottomColor: 'rgba(234,179,8,0.03)',
-        lineWidth: 1,
+        lineColor: '#FACC15',
+        topColor: 'rgba(250,204,21,0.45)',
+        bottomColor: 'rgba(250,204,21,0.08)',
+        lineWidth: 2,
         priceLineVisible: false,
         lastValueVisible: false
       });
@@ -287,7 +287,7 @@
       var averages = payload.volumeAvg || [];
       var deviations = payload.volumeStd || [];
       var flags = payload.volumeFlags || [];
-      var flagColors = [null, '#EAB308', '#F97316', '#A855F7'];
+      var flagColors = [null, '#FACC15', '#F97316', '#A855F7'];
       volumeSeries.setData(volumes.map(function (value, i) {
         var flag = flags[i] || 0;
         return {
@@ -313,7 +313,8 @@
       if (lastVolume !== null) {
         volumeValueLine = volumeSeries.createPriceLine({
           price: lastVolume,
-          color: '#EAB308',
+          color: '#FACC15',
+          lineWidth: 2,
           axisLabelVisible: true,
           title: 'Vol'
         });
