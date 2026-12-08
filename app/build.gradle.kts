@@ -46,8 +46,9 @@ android {
         applicationId = "com.example.btcchart"
         minSdk = 24
         targetSdk = 37
-        versionCode = 2
-        versionName = "1.1"
+        // Tags override these: -PversionCode=... -PversionName=...
+        versionCode = providers.gradleProperty("versionCode").getOrNull()?.toIntOrNull() ?: 2
+        versionName = providers.gradleProperty("versionName").getOrNull() ?: "1.1"
     }
 
     signingConfigs {

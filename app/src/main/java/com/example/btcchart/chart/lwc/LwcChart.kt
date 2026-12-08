@@ -32,7 +32,6 @@ import com.example.btcchart.chart.webview.volumeSignalCodes
 import com.example.btcchart.chart.webview.volumeSma
 import com.example.btcchart.chart.webview.volumeStdDev
 import com.example.btcchart.domain.Candle
-import java.util.Locale
 
 internal data class ChartHost(val webView: WebView, val bridge: LwcBridge)
 
@@ -119,18 +118,9 @@ internal fun LwcChart(
     }
     val rsi = remember(ordered, settings.rsiLength) { rsiSeries(ordered, settings.rsiLength) }
     val selectedText = remember(selectedIndex, rsi, lwcCandles) {
-        if (selectedIndex !in rsi.indices || selectedIndex !in lwcCandles.indices) {
-            null
-        } else {
-            val value = rsi[selectedIndex]
-            val volume = lwcCandles[selectedIndex].volume
-            String.format(
-                Locale.US,
-                "RSI %s · Vol %s",
-                if (value.isFinite()) String.format(Locale.US, "%.2f", value) else "—",
-                String.format(Locale.US, "%.0f", volume),
-            )
-        }
+        val candle = lwcCandles.getOrNull(selectedIndex)
+        val value = rsi.getOrNull(selectedIndex)
+        if (candle == null || value == null) null else crosshairLegend(candle, value)
     }
 
     val volumeData = remember(lwcCandles) {
@@ -155,6 +145,7 @@ internal fun LwcChart(
             Text(
                 text = selectedText,
                 style = MaterialTheme.typography.labelSmall,
+                maxLines = 2,
                 modifier = Modifier.align(Alignment.TopStart).padding(4.dp),
             )
         }
