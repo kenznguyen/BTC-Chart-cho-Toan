@@ -53,6 +53,7 @@
     <string name="alert_monitor_title">Monitor theo dõi giá và RSI BTC</string>
     <string name="alert_monitor_text">Giá %1$s · RSI %2$s</string>
     <string name="alert_monitor_stale">Giá %1$s · RSI %2$s · Mất kết nối</string>
+    <string name="alert_monitor_muted">Muted</string>
     <string name="alert_title">BTCUSDT.P retest</string>
     <string name="alert_text">%1$s retest at %2$s · RSI %3$s</string>
     <string name="alert_breakout_title">BTCUSDT.P breakout</string>

@@ -74,6 +74,7 @@ import androidx.core.content.ContextCompat
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlinx.coroutines.delay
 
 /** UI status is a derived label, never a transport state. EMPTY is not a ConnectionState. */
 internal enum class ChartStatus {
@@ -325,6 +326,7 @@ fun ChartScreen(
     if (showHistory) {
         AlertHistorySheet(
             records = history,
+            onRefresh = { history = loadAlertHistory(context) },
             onDismiss = { showHistory = false },
             onClear = {
                 clearAlertHistory(context)
@@ -338,9 +340,17 @@ fun ChartScreen(
 @Composable
 private fun AlertHistorySheet(
     records: List<AlertRecord>,
+    onRefresh: () -> Unit,
     onDismiss: () -> Unit,
     onClear: () -> Unit,
 ) {
+    // Alerts can arrive while the sheet is open; the stored history is cheap to re-read.
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(2_000)
+            onRefresh()
+        }
+    }
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(),

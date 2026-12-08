@@ -184,6 +184,11 @@ internal fun LwcChart(
         onDispose { host.webView.destroy() }
     }
 
+    // Match the WebView backing color before the page paints to avoid a white flash in dark mode.
+    LaunchedEffect(darkTheme) {
+        host.webView.setBackgroundColor(if (darkTheme) 0xFF0B0E14.toInt() else 0xFFFFFFFF.toInt())
+    }
+
     LaunchedEffect(host) {
         host.webView.loadUrl("file:///android_asset/lwc/index.html")
     }

@@ -58,26 +58,33 @@ internal object SidewayAlertNotifier {
         price: Double?,
         rsi: Double?,
         stale: Boolean = false,
-    ): Notification =
-        NotificationCompat.Builder(context, MONITOR_CHANNEL)
+        muted: Boolean = false,
+    ): Notification {
+        val text = context.getString(
+            if (stale) R.string.alert_monitor_stale else R.string.alert_monitor_text,
+            price?.let { String.format(Locale.US, "%.2f", it) } ?: "—",
+            rsi?.let { String.format(Locale.US, "%.2f", it) } ?: "—",
+        ) + if (muted) " · " + context.getString(R.string.alert_monitor_muted) else ""
+        return NotificationCompat.Builder(context, MONITOR_CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_notify)
             .setContentTitle(context.getString(R.string.alert_monitor_title))
-            .setContentText(
-                context.getString(
-                    if (stale) R.string.alert_monitor_stale else R.string.alert_monitor_text,
-                    price?.let { String.format(Locale.US, "%.2f", it) } ?: "—",
-                    rsi?.let { String.format(Locale.US, "%.2f", it) } ?: "—",
-                ),
-            )
+            .setContentText(text)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setOngoing(true)
             .setContentIntent(openApp(context))
             .build()
+    }
 
-    fun updateMonitor(context: Context, price: Double?, rsi: Double?, stale: Boolean = false) {
+    fun updateMonitor(
+        context: Context,
+        price: Double?,
+        rsi: Double?,
+        stale: Boolean = false,
+        muted: Boolean = false,
+    ) {
         context.getSystemService(NotificationManager::class.java).notify(
             MONITOR_ID,
-            monitorNotification(context, price, rsi, stale),
+            monitorNotification(context, price, rsi, stale, muted),
         )
     }
 

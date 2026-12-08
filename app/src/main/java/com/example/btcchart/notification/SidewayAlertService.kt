@@ -51,6 +51,7 @@ class SidewayAlertService : Service() {
     // Monitor notification throttle; touched only from the monitor coroutine (IO).
     private var lastMonitorAt = 0L
     private var lastMonitorStale = false
+    private var lastMonitorMuted = false
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -78,6 +79,7 @@ class SidewayAlertService : Service() {
                 latestPrice,
                 latestRsi,
                 stale,
+                System.currentTimeMillis() < muteUntil,
             ),
             type,
         )
@@ -87,6 +89,7 @@ class SidewayAlertService : Service() {
         if (intent?.action == ACTION_MUTE_1H) {
             muteUntil = System.currentTimeMillis() + MUTE_DURATION_MS
             saveMuteUntil(this, muteUntil)
+            refreshMonitor(force = true)
             return START_STICKY
         }
         intent?.getStringExtra(EXTRA_MODE)?.let { name ->
@@ -157,13 +160,19 @@ class SidewayAlertService : Service() {
         }
     }
 
-    /** Rebuilds the monitor notification at most once per second unless [stale] just changed. */
-    private fun refreshMonitor() {
+    /** Rebuilds the monitor notification at most once per second unless its state just changed. */
+    private fun refreshMonitor(force: Boolean = false) {
         val now = SystemClock.elapsedRealtime()
-        if (stale == lastMonitorStale && now - lastMonitorAt < MONITOR_MIN_INTERVAL_MS) return
+        val muted = System.currentTimeMillis() < muteUntil
+        if (!force && muted == lastMonitorMuted && stale == lastMonitorStale &&
+            now - lastMonitorAt < MONITOR_MIN_INTERVAL_MS
+        ) {
+            return
+        }
         lastMonitorAt = now
         lastMonitorStale = stale
-        SidewayAlertNotifier.updateMonitor(this, latestPrice, latestRsi, stale)
+        lastMonitorMuted = muted
+        SidewayAlertNotifier.updateMonitor(this, latestPrice, latestRsi, stale, muted)
     }
 
     override fun onDestroy() {
