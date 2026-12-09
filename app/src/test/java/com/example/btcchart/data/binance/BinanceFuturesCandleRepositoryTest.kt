@@ -457,4 +457,33 @@ class BinanceFuturesCandleRepositoryTest {
         assertEquals(BinanceFuturesCandleRepository.MAX_SNAPSHOT, candles.size)
         assertEquals(rows[2][0], candles.first().openTime)
     }
+
+    @Test
+    fun restRefetchDoesNotCloseTheLiveCandleAfterReconnect() = runBlocking {
+        // The device clock is ahead, so REST marks the current candle as closed.
+        val transport = FakeCandleTransport()
+        transport.history += CandleFetchResult.Success(listOf(Fixture.row(close = "105")))
+        transport.history += CandleFetchResult.Success(listOf(Fixture.row(close = "105")))
+        var opened = 0
+        transport.afterOpen = { socket ->
+            opened++
+            if (opened == 1) {
+                socket.emit(Fixture.ws(close = "108")) // live candle: authoritative, still open
+                socket.closeFromServer()               // forces a REST re-fetch
+            }
+        }
+        // LOADING, REST, CONNECTED, live, Error, RECONNECTING, then CONNECTED again.
+        // With the bug, the re-fetch emits an extra Candles snapshot that closes the live candle.
+        val events = withTimeout(3_000) {
+            repository(transport).observeCandles(BtcUsdt.EXCHANGE_SYMBOL, Timeframe.M1, 1)
+                .take(7)
+                .toList()
+        }
+
+        assertTrue(events[6] is CandleStreamEvent.Connection)
+        assertEquals(2, events.count { it is CandleStreamEvent.Candles })
+        val live = snapshot(events[3]).single()
+        assertFalse(live.isClosed)
+        assertEquals("108.0", live.close.toString())
+    }
 }

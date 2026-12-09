@@ -14,7 +14,10 @@ import javax.net.ssl.SSLException
 internal fun retryAfterMs(header: String?, nowMs: Long): Long {
     val value = header?.trim().orEmpty()
     if (value.isEmpty()) return 0L
-    value.toLongOrNull()?.let { return (it * 1_000L).coerceAtLeast(0L) }
+    value.toLongOrNull()?.let { seconds ->
+        // Clamp before multiplying: a huge header would overflow into a negative wait.
+        return seconds.coerceIn(0L, Long.MAX_VALUE / 1_000L) * 1_000L
+    }
     val format = SimpleDateFormat("EEE, dd MMM yyyy HH:mm:ss zzz", Locale.US).apply {
         timeZone = TimeZone.getTimeZone("GMT")
     }

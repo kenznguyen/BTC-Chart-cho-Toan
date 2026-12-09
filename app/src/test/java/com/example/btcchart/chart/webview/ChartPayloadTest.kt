@@ -111,12 +111,33 @@ class ChartPayloadTest {
         assertTrue(json.contains("\"labels\":[[1,2]]"))
     }
 
+    @Test
+    fun providedLabelIndicesAreUsedForAlerts() {
+        val candles = listOf(LwcCandle(1_000L, 10.0, 11.0, 9.0, 10.5, 100.0))
+        val retests = RetestAnalysis(
+            resistanceTop = listOf(Double.NaN),
+            resistanceBottom = listOf(Double.NaN),
+            supportTop = listOf(Double.NaN),
+            supportBottom = listOf(Double.NaN),
+            alerts = listOf(SidewayAlert(2_000L, AlertDirection.DOWN, 9.0)),
+        )
+        val json = payload(
+            candles,
+            retests,
+            AlertMode.RETEST,
+            labelIndices = mapOf(2_000L to 0),
+        )
+
+        assertTrue(json.contains("\"labels\":[[0,2]]"))
+    }
+
     private fun payload(
         candles: List<LwcCandle>,
         retests: RetestAnalysis,
         mode: AlertMode,
         full: Boolean = true,
         tailStart: Int = 0,
+        labelIndices: Map<Long, Int>? = null,
     ): String =
         buildChartPayload(
             ChartPayloadData(
@@ -142,6 +163,7 @@ class ChartPayloadTest {
                 alertMode = mode,
                 full = full,
                 tailStart = tailStart,
+                labelIndices = labelIndices,
             ),
         )
 

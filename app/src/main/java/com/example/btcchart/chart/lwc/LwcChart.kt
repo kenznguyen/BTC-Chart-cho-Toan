@@ -69,7 +69,6 @@ private fun createChartHost(
     val webView = WebView(context).apply {
         settings.javaScriptEnabled = true
         settings.domStorageEnabled = false
-        settings.allowFileAccessFromFileURLs = true
         settings.allowUniversalAccessFromFileURLs = false
         bridge = LwcBridge(this, onReady, onError, onOk, onCrosshair, onViewport, onFullscreen)
         addJavascriptInterface(bridge, "AppBridge")
@@ -137,6 +136,10 @@ internal fun LwcChart(
     val ordered = remember(candles) { validCandles(orderedCandles(candles)) }
     currentInterval.value = ordered.lastOrNull()?.interval
     val lwcCandles = remember(ordered) { ordered.map(::toLwcCandle) }
+    // Marker lookup is rebuilt only when the candle list changes, not on every tail tick.
+    val labelIndices = remember(lwcCandles) {
+        lwcCandles.mapIndexed { index, candle -> candle.time to index }.toMap()
+    }
     val swing = remember(ordered, settings.pacLength, settings.signalLength) {
         swingTool(ordered, settings.pacLength, settings.signalLength)
     }
@@ -226,6 +229,7 @@ internal fun LwcChart(
                 dark = darkTheme,
                 full = full,
                 tailStart = if (previous == null) 0 else maxOf(0, previous.size - 1),
+                labelIndices = labelIndices,
             ),
         )
         host.bridge.call("App.update($payload)")

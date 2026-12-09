@@ -12,6 +12,7 @@ nến, chỉ báo, box sideway và alert breakout/retest.
   - chuông mềm, rung ngắn;
   - lịch sử alert trong app;
   - action `Mute 1h` và `Open chart` ngay trên notification.
+- Nhấn đúp vào chart mở chế độ toàn màn hình với 2 khung thời gian, mỗi khung có bộ chọn riêng.
 - Dark mode theo hệ thống, nhớ mức zoom riêng cho từng khung thời gian.
 - Không cần API key: chỉ dùng dữ liệu công khai của Binance.
 

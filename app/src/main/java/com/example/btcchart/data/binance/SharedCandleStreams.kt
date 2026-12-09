@@ -10,6 +10,7 @@ import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.buffer
+import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.flow.shareIn
 import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
@@ -34,6 +35,14 @@ internal class SharedCandleStreams(
         return synchronized(streams) {
             streams.getOrPut(key) {
                 repository.observeCandles(symbol, interval, historyLimit)
+                    .onCompletion { cause ->
+                        // A completed upstream leaves a permanently closed SharedFlow in this map.
+                        // Evict it so the next subscriber gets a fresh connection. Cancellation
+                        // (no subscribers left) is not a completion and keeps the entry.
+                        if (cause == null) {
+                            synchronized(streams) { streams.remove(key) }
+                        }
+                    }
                     .buffer(64, BufferOverflow.DROP_OLDEST)
                     .shareIn(
                         scope = scope,

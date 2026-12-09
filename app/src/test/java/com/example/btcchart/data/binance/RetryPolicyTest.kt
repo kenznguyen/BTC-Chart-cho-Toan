@@ -29,4 +29,12 @@ class RetryPolicyTest {
         assertEquals(30_000L, retryAfterMs("Tue, 14 Nov 2023 22:13:50 GMT", nowMs = now))
         assertEquals(0L, retryAfterMs("Tue, 14 Nov 2023 22:00:00 GMT", nowMs = now))
     }
+
+    @Test
+    fun hugeRetryAfterDoesNotOverflowToZero() {
+        assertEquals(
+            Long.MAX_VALUE / 1_000L * 1_000L,
+            retryAfterMs(Long.MAX_VALUE.toString(), nowMs = 0L),
+        )
+    }
 }

@@ -189,9 +189,12 @@ internal class BinanceFuturesCandleRepository(
 
                             is CandleFetchResult.Success -> {
                                 val now = nowMs()
+                                // The exchange's live event is authoritative: a REST re-fetch
+                                // must not close a candle we are still updating from WebSocket.
+                                val openTimes = snapshot.filter { !it.isClosed }.map { it.openTime }.toSet()
                                 val rows = result.rows.mapNotNull { row ->
                                     BinanceKlineMapper.fromRestKline(symbol, interval, row, now)
-                                }
+                                }.filterNot { it.isClosed && it.openTime in openTimes }
                                 publishSnapshot(CandleMerger.merge(snapshot, rows))
                             }
                         }

@@ -24,6 +24,8 @@ internal data class ChartPayloadData(
     /** False sends only [tailStart]..last for the price/indicator series; JS then updates in place. */
     val full: Boolean = true,
     val tailStart: Int = 0,
+    /** Optional cached candle time → index map; rebuilt from [candles] when absent. */
+    val labelIndices: Map<Long, Int>? = null,
 )
 
 private fun StringBuilder.numbers(values: List<Number>, from: Int = 0) {
@@ -197,7 +199,8 @@ internal fun buildChartPayload(data: ChartPayloadData): String = buildString {
     }
     append("],\"labels\":[")
     var firstLabel = true
-    val indices = data.candles.map { it.time }.withIndex().associate { (i, time) -> time to i }
+    val indices = data.labelIndices
+        ?: data.candles.map { it.time }.withIndex().associate { (i, time) -> time to i }
     val showRetests = data.alertMode == AlertMode.RETEST || data.alertMode == AlertMode.BOTH
     val showBreakouts = data.alertMode == AlertMode.BREAKOUT || data.alertMode == AlertMode.BOTH
     val labels = buildList {
