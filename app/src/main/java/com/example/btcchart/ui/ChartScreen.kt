@@ -33,6 +33,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -42,8 +43,10 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.State
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -53,6 +56,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -63,8 +68,12 @@ import com.example.btcchart.chart.lwc.IndicatorSettings
 import com.example.btcchart.chart.lwc.LwcChart
 import com.example.btcchart.chart.lwc.formatVolume
 import com.example.btcchart.chart.lwc.volume24h
+import com.example.btcchart.data.CandleStreamEvent
 import com.example.btcchart.data.ConnectionState
+import com.example.btcchart.data.binance.AppCandleStreams
 import com.example.btcchart.domain.BtcUsdt
+import com.example.btcchart.domain.Candle
+import com.example.btcchart.domain.Timeframe
 import com.example.btcchart.notification.AlertRecord
 import com.example.btcchart.notification.SidewayAlertNotifier
 import com.example.btcchart.notification.SidewayAlertService
@@ -100,6 +109,25 @@ internal fun statusLabel(connectionState: ConnectionState, hasCandles: Boolean):
         ConnectionState.ERROR -> ChartStatus.ERROR
     }
 
+/** Default pair shown in the two-chart fullscreen dialog when it opens. */
+internal fun defaultDialogTimeframes(primary: Timeframe): Pair<Timeframe, Timeframe> =
+    primary to (if (primary == Timeframe.M15) Timeframe.H1 else Timeframe.M15)
+
+/** Candles for one timeframe, shared with the chart and the alert service. */
+@Composable
+private fun rememberCandles(timeframe: Timeframe): State<List<Candle>> =
+    produceState(emptyList(), timeframe) {
+        AppCandleStreams.observeCandles(
+            BtcUsdt.EXCHANGE_SYMBOL,
+            timeframe,
+            BtcUsdt.historyLimit,
+        ).collect { event ->
+            if (event is CandleStreamEvent.Candles) {
+                value = event.candles.filter { it.interval == timeframe }
+            }
+        }
+    }
+
 /**
  * Full-bleed chart screen: thin toolbar, timeframe row, chart filling the rest, thin footer.
  * Stateless apart from the local Reset token; all app state comes from [viewModel].
@@ -119,6 +147,11 @@ fun ChartScreen(
     var pendingAlert by remember { mutableStateOf<IndicatorSettings?>(null) }
     var pendingTest by remember { mutableStateOf(false) }
     var notificationReady by remember { mutableStateOf(hasNotificationPermission(context)) }
+    var fullscreen by remember { mutableStateOf(false) }
+    var dialogTop by remember { mutableStateOf(state.selectedTimeframe) }
+    var dialogBottom by remember {
+        mutableStateOf(defaultDialogTimeframes(state.selectedTimeframe).second)
+    }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
@@ -253,6 +286,12 @@ fun ChartScreen(
             resetRequest = resetRequest,
             settings = settings,
             darkTheme = isSystemInDarkTheme(),
+            onFullscreen = {
+                val pair = defaultDialogTimeframes(state.selectedTimeframe)
+                dialogTop = pair.first
+                dialogBottom = pair.second
+                fullscreen = true
+            },
         )
 
         Row(
@@ -285,6 +324,58 @@ fun ChartScreen(
             if (state.candles.isNotEmpty()) {
                 TextButton(onClick = { resetRequest += 1 }) {
                     Text(stringResource(R.string.chart_reset))
+                }
+            }
+        }
+    }
+
+    if (fullscreen) {
+        val topCandles by rememberCandles(dialogTop)
+        val bottomCandles by rememberCandles(dialogBottom)
+        Dialog(
+            onDismissRequest = { fullscreen = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false),
+        ) {
+            Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                Column(Modifier.fillMaxSize().padding(8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = "BTCUSDT.P · 2 khung thời gian",
+                            style = MaterialTheme.typography.titleMedium,
+                            modifier = Modifier.weight(1f),
+                        )
+                        TextButton(onClick = { fullscreen = false }) { Text("Đóng ✕") }
+                    }
+                    TimeframeSelector(
+                        selected = dialogTop,
+                        onSelect = { dialogTop = it },
+                    )
+                    Text(
+                        text = stringResource(dialogTop.displayLabelRes()),
+                        style = MaterialTheme.typography.labelSmall,
+                    )
+                    LwcChart(
+                        candles = topCandles,
+                        modifier = Modifier.fillMaxWidth().weight(1f),
+                        settings = settings,
+                        darkTheme = isSystemInDarkTheme(),
+                        onFullscreen = { fullscreen = false },
+                    )
+                    TimeframeSelector(
+                        selected = dialogBottom,
+                        onSelect = { dialogBottom = it },
+                    )
+                    Text(
+                        text = stringResource(dialogBottom.displayLabelRes()),
+                        style = MaterialTheme.typography.labelSmall,
+                    )
+                    LwcChart(
+                        candles = bottomCandles,
+                        modifier = Modifier.fillMaxWidth().weight(1f),
+                        settings = settings,
+                        darkTheme = isSystemInDarkTheme(),
+                        onFullscreen = { fullscreen = false },
+                    )
                 }
             }
         }

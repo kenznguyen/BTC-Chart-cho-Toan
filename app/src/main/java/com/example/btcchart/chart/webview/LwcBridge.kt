@@ -13,6 +13,7 @@ internal class LwcBridge(
     private val onOk: () -> Unit,
     private val onCrosshair: (Int) -> Unit,
     private val onViewport: (Double, Double) -> Unit,
+    private val onFullscreen: () -> Unit = {},
 ) {
     private val handler = Handler(Looper.getMainLooper())
 
@@ -39,6 +40,11 @@ internal class LwcBridge(
     @JavascriptInterface
     fun viewport(from: Double, to: Double) {
         handler.post { onViewport(from, to) }
+    }
+
+    @JavascriptInterface
+    fun fullscreen() {
+        handler.post(onFullscreen)
     }
 
     fun call(script: String) {

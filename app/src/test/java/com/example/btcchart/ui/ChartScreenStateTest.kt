@@ -1,6 +1,7 @@
 package com.example.btcchart.ui
 
 import com.example.btcchart.data.ConnectionState
+import com.example.btcchart.domain.Timeframe
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -32,5 +33,12 @@ class ChartScreenStateTest {
         assertEquals(ChartStatus.OFFLINE, statusLabel(ConnectionState.OFFLINE, false))
         assertEquals(ChartStatus.ERROR, statusLabel(ConnectionState.ERROR, true))
         assertEquals(ChartStatus.ERROR, statusLabel(ConnectionState.ERROR, false))
+    }
+
+    @Test
+    fun defaultDialogTimeframesUsesM15H1Pair() {
+        assertEquals(Timeframe.M15 to Timeframe.H1, defaultDialogTimeframes(Timeframe.M15))
+        assertEquals(Timeframe.H1 to Timeframe.M15, defaultDialogTimeframes(Timeframe.H1))
+        assertEquals(Timeframe.D1 to Timeframe.M15, defaultDialogTimeframes(Timeframe.D1))
     }
 }

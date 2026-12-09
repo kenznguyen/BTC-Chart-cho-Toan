@@ -37,6 +37,10 @@
   var dailyBars = false;
   var darkTheme = null;
   var viewportTimer = null;
+  var lastTapAt = 0;
+  var lastTapX = 0;
+  var lastTapY = 0;
+  var lastFullscreenAt = 0;
 
   function pad2(value) {
     return (value < 10 ? '0' : '') + value;
@@ -73,6 +77,13 @@
 
   function fail(e) {
     AppBridge.error(String((e && e.message) || e));
+  }
+
+  function handleDouble() {
+    var now = Date.now();
+    if (now - lastFullscreenAt < 600) return;
+    lastFullscreenAt = now;
+    AppBridge.fullscreen();
   }
 
   function rgba(hex, alpha) {
@@ -246,6 +257,26 @@
       chart.subscribeCrosshairMove(function (param) {
         var index = param.time === undefined ? -1 : times.indexOf(param.time);
         AppBridge.crosshair(index);
+      });
+
+      // Double tap (or double click) opens the two-timeframe fullscreen view.
+      element.addEventListener('dblclick', function (e) {
+        handleDouble();
+      });
+      element.addEventListener('touchstart', function (e) {
+        var touch = e.changedTouches[0];
+        if (!touch) return;
+        var now = Date.now();
+        var near = Math.abs(touch.clientX - lastTapX) < 30 &&
+            Math.abs(touch.clientY - lastTapY) < 30;
+        if (now - lastTapAt < 350 && near) {
+          lastTapAt = 0;
+          handleDouble();
+        } else {
+          lastTapAt = now;
+          lastTapX = touch.clientX;
+          lastTapY = touch.clientY;
+        }
       });
 
       // Remember the zoom per timeframe; debounce while the user pinches or pans.
