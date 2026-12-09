@@ -123,6 +123,19 @@ app/src/test/                 JVM unit tests
 4. Xác nhận: `Br`/`Re` + volume tại chỗ + RSI không đối nghịch.
 5. Quá mua/quá bán: RSI.
 
+## Lịch sử phiên bản
+
+### v1.2.1
+
+- Stream dùng chung tự tạo lại sau lỗi cuối: không còn mất dữ liệu vĩnh viễn.
+- REST re-fetch không còn đóng băng nến đang cập nhật realtime.
+- `Retry-After` rất lớn không tràn số thành retry ngay lập tức.
+- Bỏ flag WebView không cần thiết và cache map nhãn để giảm chi phí mỗi tick.
+
+### v1.2.0
+
+- Thêm chế độ toàn màn hình 2 khung thời gian, mỗi khung có bộ chọn riêng.
+
 ## Ghi chú
 
 - App chỉ xem dữ liệu: không đặt lệnh, không order book, không lưu API key.
